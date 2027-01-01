@@ -1,0 +1,698 @@
+import React, { useEffect, useMemo, useState } from "react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Compass, Sparkles, Sun } from "lucide-react";
+import {
+  API_BASE,
+  type BirthInput,
+  type ChartStyle,
+  PLANET_COLOR,
+  type ReadingDepth,
+  SIGN_NAMES,
+  formatShortTime,
+} from "../types";
+import { buildChartTokensBySign } from "../utils/chartTokens";
+import { CosmicOrrery } from "./CosmicOrrery";
+import { ExplainTerm } from "./ExplainTerm";
+import { SensitivitySlider } from "./SensitivitySlider";
+import { VedicChartSvg } from "./VedicChartSvg";
+import { getActiveDasha, getTodayIso } from "../utils/dasha";
+
+interface Props {
+  chart: any;
+  birth: BirthInput;
+  chartStyle: ChartStyle;
+  readingDepth: ReadingDepth;
+  highlightedPlanet: string | null;
+  onHighlightPlanet: (p: string | null) => void;
+  onInspectPlanet: (p: string) => void;
+  orreryDate: string;
+  onOrreryDateChange: (iso: string) => void;
+  onJumpToDashas: () => void;
+  onJumpToPlaybook: () => void;
+  onJumpToToday: () => void;
+}
+
+function progressPct(startIso: string, curIso: string, endIso: string): number {
+  if (!startIso || !endIso) return 0;
+  const s = new Date(startIso + "T12:00:00Z").getTime();
+  const c = new Date(curIso + "T12:00:00Z").getTime();
+  const e = new Date(endIso + "T12:00:00Z").getTime();
+  if (e <= s) return 0;
+  return Math.max(0, Math.min(100, Math.round(((c - s) / (e - s)) * 100)));
+}
+
+const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const offset = c * (1 - score / 100);
+  const col = score >= 76 ? "var(--emerald)" : score >= 62 ? "var(--gold-bright)" : score >= 48 ? "var(--primary)" : "var(--vermilion)";
+  return (
+    <svg width="60" height="60" viewBox="0 0 60 60" style={{ flexShrink: 0 }}>
+      <circle cx="30" cy="30" r={r} fill="none" stroke="var(--glass-border-outer)" strokeWidth="5" />
+      <circle
+        cx="30"
+        cy="30"
+        r={r}
+        fill="none"
+        stroke={col}
+        strokeWidth="5"
+        strokeLinecap="round"
+        strokeDasharray={c}
+        strokeDashoffset={offset}
+        transform="rotate(-90 30 30)"
+        style={{ transition: "stroke-dashoffset 0.55s cubic-bezier(0.22,1,0.36,1)" }}
+      />
+      <text x="30" y="31" textAnchor="middle" dominantBaseline="middle" fontSize="14" fontWeight="700" fill="var(--text)" className="num">
+        {score}
+      </text>
+    </svg>
+  );
+};
+
+export const OverviewTab: React.FC<Props> = ({
+  chart,
+  birth,
+  chartStyle,
+  readingDepth,
+  highlightedPlanet,
+  onHighlightPlanet,
+  onInspectPlanet,
+  orreryDate,
+  onOrreryDateChange,
+  onJumpToDashas,
+  onJumpToPlaybook,
+  onJumpToToday,
+}) => {
+  const [selectedSign, setSelectedSign] = useState<number | null>(null);
+  const [showSens, setShowSens] = useState(false);
+  const [expandedDomain, setExpandedDomain] = useState<string | null>(null);
+  const [todayStrip, setTodayStrip] = useState<any>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API_BASE}/api/daily_weather`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ birth, date_iso: getTodayIso() }),
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (active) setTodayStrip(d);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [birth]);
+
+  const { meta, panchanga, planets, houses, states, vargas, shadbala, upagrahas_lagnas, ashtakavarga, insights, playbook } = chart;
+  const known = meta.birth_time_known;
+  const syncedDasha = getActiveDasha(chart, orreryDate);
+  const adPct = syncedDasha ? progressPct(syncedDasha.adStart, orreryDate, syncedDasha.adEnd) : 0;
+
+  const summaryItems: any[] = insights?.executive_summary || [];
+  const strengthItem = summaryItems.find((x) => /strength/i.test(x.tag)) || summaryItems[2];
+  const watchItem = summaryItems.find((x) => /watch|focus|caution|growth/i.test(x.tag)) || summaryItems[3];
+  const peakWindow = todayStrip?.muhurta_blocks?.find((b: any) => b.tier === "Peak");
+
+  const d1Tokens = useMemo(() => {
+    const d1Placements: Record<string, any> = { ...planets };
+    if (known && houses?.ascendant) d1Placements["Ascendant"] = houses.ascendant;
+    return buildChartTokensBySign(d1Placements, states, vargas?.special_flags, known);
+  }, [planets, houses, states, vargas?.special_flags, known]);
+
+  const savBadges = useMemo(() => {
+    const out: Record<number, string> = {};
+    if (ashtakavarga?.sav) ashtakavarga.sav.forEach((v: number, idx: number) => { out[idx] = `${v}`; });
+    return out;
+  }, [ashtakavarga]);
+
+  const d9Tokens = useMemo(
+    () => (vargas?.vargas?.D9 ? buildChartTokensBySign(vargas.vargas.D9.placements, undefined, undefined, true) : {}),
+    [vargas],
+  );
+
+  const shiftedPlanets = useMemo(
+    () => Object.values(planets).filter((p: any) => p.chalit_shifted) as any[],
+    [planets],
+  );
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+      {/* Warnings Banner */}
+      {meta.warnings?.length > 0 && (
+        <div className="banner banner-warn">
+          <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Calculation Notes & Guards</strong>
+            <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+              {meta.warnings.map((w: string, i: number) => <li key={i}>{w}</li>)}
+            </ul>
+          </div>
+        </div>
+      )}
+
+      {/* 1. FULL-WIDTH EDITORIAL HERO SPOTLIGHT (Core Identity + Active Chapter + Today's Energy) */}
+      <section className="card hero-spotlight" aria-label="Chart Identity and Current Life Chapter">
+        <div className="hero-spotlight-top">
+          <div style={{ maxWidth: "68ch", minWidth: 0 }}>
+            <h1 className="hero-display">
+              {known && houses
+                ? `${houses.ascendant.sign} Rising · ${planets.Moon.sign} Moon`
+                : `${planets.Moon.sign} Moon · Sign Reference`}
+            </h1>
+
+            <div className="hero-chapter-sub">
+              {known && syncedDasha ? (
+                <>
+                  <strong style={{ color: "var(--text)" }}>
+                    {syncedDasha.md}–{syncedDasha.ad} Season
+                  </strong>
+                  <span className="meta-sep" style={{ margin: "0 8px" }}>·</span>
+                  <span>{syncedDasha.pd} PD</span>
+                </>
+              ) : (
+                "Confirm exact birth time to unlock Ascendant, Dasha timing, and the live Orrery"
+              )}
+            </div>
+
+            {/* Clean Passive Metadata Line — NO pill clutter */}
+            <div className="meta-row" style={{ marginTop: 10 }}>
+              {known && houses && (
+                <>
+                  <span className="meta-item">
+                    <ExplainTerm term="Lagna" label={`Lagna: ${houses.ascendant.sign}`} context={`${houses.ascendant.sign} at ${houses.ascendant.dms} (${houses.ascendant.nakshatra})`} />
+                  </span>
+                  <span className="meta-sep">·</span>
+                </>
+              )}
+              <span className="meta-item">
+                <ExplainTerm term="Nakshatra" label={planets.Moon.nakshatra} context={`${planets.Moon.sign} P${planets.Moon.pada}`} />
+              </span>
+              <span className="meta-sep">·</span>
+              <span className="meta-item">{panchanga.tithi.name}</span>
+              <span className="meta-sep">·</span>
+              <span className="meta-item">{panchanga.vara.name}</span>
+              <span className="meta-sep">·</span>
+              <span className="meta-item num" style={{ whiteSpace: "nowrap" }}>
+                Rise {formatShortTime(panchanga.sun_times.sunrise)} / Set {formatShortTime(panchanga.sun_times.sunset)}
+              </span>
+              {ashtakavarga && (
+                <>
+                  <span className="meta-sep">·</span>
+                  <span className="meta-item num">
+                    <ExplainTerm term="SAV Bindus" label={`SAV ${ashtakavarga.sav_total}/337`} context="Exact BPHS mathematical invariant verified." />
+                  </span>
+                </>
+              )}
+            </div>
+          </div>
+
+          <div className="toolbar-group no-print" style={{ alignItems: "center" }}>
+            {todayStrip && (
+              <button type="button" className="hero-today-inline" onClick={onJumpToToday}>
+                <Sun size={15} style={{ color: "var(--accent-sky)" }} aria-hidden="true" />
+                <span className="num">
+                  Today <strong style={{ color: "var(--primary)" }}>{todayStrip.daily_score}/100</strong>
+                </span>
+                {peakWindow && (
+                  <>
+                    <span className="meta-sep">·</span>
+                    <span className="num" style={{ color: "var(--accent-sky)", whiteSpace: "nowrap" }}>
+                      Peak {peakWindow.start}–{peakWindow.end}
+                    </span>
+                  </>
+                )}
+              </button>
+            )}
+            {known && (
+              <button type="button" className="btn btn-sm" onClick={() => setShowSens((v) => !v)}>
+                ±15m check
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Antardasha Progress Bar */}
+        {known && syncedDasha && (
+          <div className="hero-progress-wrap">
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 12, flexWrap: "wrap", fontSize: "0.8125rem" }}>
+                <span style={{ color: "var(--text-muted)" }}>
+                  <strong style={{ color: "var(--text)" }}>{syncedDasha.ad} Antardasha</strong> progress ({adPct}% elapsed on{" "}
+                  <span className="num" style={{ whiteSpace: "nowrap" }}>{orreryDate}</span>)
+                </span>
+                <span className="num" style={{ color: "var(--text-faint)", whiteSpace: "nowrap" }}>
+                  {syncedDasha.adStart} → {syncedDasha.adEnd}
+                </span>
+              </div>
+              <div className="ad-progress-track" role="progressbar" aria-valuenow={adPct} aria-valuemin={0} aria-valuemax={100} aria-label="Current Antardasha progress">
+                <div className="ad-progress-fill" style={{ width: `${adPct}%` }} />
+              </div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+              <span className="num" style={{ fontSize: "0.8125rem", color: "var(--text-faint)", whiteSpace: "nowrap" }}>
+                {syncedDasha.md} MD: {syncedDasha.mdStart} → {syncedDasha.mdEnd}
+              </span>
+              <button type="button" className="btn btn-sm btn-primary no-print" onClick={onJumpToDashas}>
+                <Compass size={14} aria-hidden="true" /> Open Timeline
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* Collapsible ±15 Min Birth Time Sensitivity */}
+      <SensitivitySlider birth={birth} visible={showSens} />
+
+      {/* 2. MAIN ASYMMETRIC STAGE: Sage/Amber Reading Cards | Jewel Midnight-Indigo Orrery */}
+      <div className="bento-hero">
+        <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
+          {strengthItem && (
+            <article className="card insight-card insight-accent-sage">
+              <div style={{ fontSize: "0.8125rem", fontWeight: 650, color: "var(--emerald)" }}>
+                Biggest Strength
+              </div>
+              <h2 className="card-title" style={{ fontSize: "1.22rem" }}>{strengthItem.title}</h2>
+              <p className="insight-prose">
+                {readingDepth === "scholar" ? strengthItem.scholar : strengthItem.plain}
+              </p>
+              {readingDepth !== "scholar" && (
+                <div className="insight-basis">{strengthItem.scholar}</div>
+              )}
+            </article>
+          )}
+
+          {watchItem && (
+            <article className="card insight-card insight-accent-amber">
+              <div style={{ fontSize: "0.8125rem", fontWeight: 650, color: "var(--amber)" }}>
+                Watch-Out & Balance
+              </div>
+              <h2 className="card-title" style={{ fontSize: "1.22rem" }}>{watchItem.title}</h2>
+              <p className="insight-prose">
+                {readingDepth === "scholar" ? watchItem.scholar : watchItem.plain}
+              </p>
+              {readingDepth !== "scholar" && (
+                <div className="insight-basis">{watchItem.scholar}</div>
+              )}
+            </article>
+          )}
+
+          {/* Top 3 Playbook Priorities */}
+          {known && playbook?.available && playbook.teaser_top_3?.length > 0 && (
+            <section className="card" style={{ padding: "20px 24px" }}>
+              <div className="card-header" style={{ marginBottom: 12 }}>
+                <div>
+                  <h2 className="card-title" style={{ fontSize: "1.12rem" }}>Playbook Priorities</h2>
+                  <p className="card-subtitle">Three high-leverage moves for this Dasha cycle</p>
+                </div>
+                <button type="button" className="btn btn-sm no-print" onClick={onJumpToPlaybook}>
+                  Open Playbook <ArrowRight size={13} aria-hidden="true" />
+                </button>
+              </div>
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {playbook.teaser_top_3.map((t: any, i: number) => (
+                  <button
+                    key={i}
+                    type="button"
+                    className="stat-tile tile-btn"
+                    onClick={onJumpToPlaybook}
+                    style={{ display: "flex", alignItems: "flex-start", gap: 12 }}
+                  >
+                    <span className={`badge ${t.type === "Do" ? "badge-emerald" : t.type === "Avoid" ? "badge-vermilion" : "badge-gold"}`} style={{ marginTop: 2 }}>
+                      {t.type}
+                    </span>
+                    <div style={{ minWidth: 0 }}>
+                      <div style={{ fontWeight: 650, fontSize: "0.9375rem", color: "var(--text)" }}>{t.text}</div>
+                      <div style={{ fontSize: "0.8125rem", color: "var(--text-faint)", marginTop: 2 }}>{t.basis}</div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Right Anchor: Deep Midnight-Indigo Astrolabe Orrery */}
+        <div>
+          {known ? (
+            <CosmicOrrery
+              chart={chart}
+              birth={birth}
+              selectedDate={orreryDate}
+              onDateChange={onOrreryDateChange}
+              highlightedPlanet={highlightedPlanet}
+              onHighlightPlanet={onHighlightPlanet}
+              onInspectPlanet={onInspectPlanet}
+              compact
+            />
+          ) : (
+            <div className="card banner banner-info">Exact birth time unlocks the interactive Dasha Planetary Orrery.</div>
+          )}
+        </div>
+      </div>
+
+      {/* 3. Life-Domain Scorecards */}
+      {known && insights?.life_domains?.length > 0 && (
+        <section className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">Life-Domain Scorecards</h2>
+              <p className="card-subtitle">Select any area to inspect score factors, everyday habits & traditional Upayas</p>
+            </div>
+          </div>
+          <div className="grid-5">
+            {insights.life_domains.map((dom: any) => {
+              const isOpen = expandedDomain === dom.id;
+              return (
+                <button
+                  key={dom.id}
+                  type="button"
+                  onClick={() => setExpandedDomain(isOpen ? null : dom.id)}
+                  aria-expanded={isOpen}
+                  className="stat-tile tile-btn"
+                  style={{
+                    borderColor: isOpen ? "var(--gold)" : undefined,
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 9,
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                    <ScoreRing score={dom.score} />
+                    <div style={{ textAlign: "right" }}>
+                      <div className="stat-label">{dom.rating}</div>
+                      <div style={{ fontWeight: 700, fontSize: "0.9375rem" }}>{dom.domain}</div>
+                      <div className="num" style={{ fontSize: "0.75rem", color: "var(--text-faint)" }}>House {dom.house}</div>
+                    </div>
+                  </div>
+                  <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
+                    {readingDepth === "scholar" ? dom.summary_scholar : dom.summary_plain}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+
+          {expandedDomain &&
+            (() => {
+              const dom = insights.life_domains.find((d: any) => d.id === expandedDomain);
+              if (!dom) return null;
+              return (
+                <div style={{ marginTop: 16, padding: 20, borderRadius: 16, background: "var(--glass-bg-soft)", border: "1px solid var(--gold)", animation: "fadeSlide 0.24s var(--spring)" }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
+                    <strong style={{ fontSize: "1rem", color: "var(--primary)" }}>{dom.domain} — Breakdown & Actions ({dom.score}/100)</strong>
+                    <span className="num" style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>{dom.summary_scholar}</span>
+                  </div>
+                  <div className="grid-3">
+                    <div>
+                      <div className="stat-label" style={{ marginBottom: 6 }}>Score Factors</div>
+                      {dom.factors.map((f: any) => (
+                        <div key={f.name} style={{ marginBottom: 8, fontSize: "0.84rem" }}>
+                          <div style={{ display: "flex", justifyContent: "space-between" }}>
+                            <strong>{f.name}</strong>
+                            <span className="num">{f.value}/100</span>
+                          </div>
+                          <div className="bar-track" style={{ margin: "3px 0" }}>
+                            <div className="bar-fill" style={{ width: `${f.value}%` }} />
+                          </div>
+                          <div style={{ fontSize: "0.78rem", color: "var(--text-faint)" }}>{f.note}</div>
+                        </div>
+                      ))}
+                    </div>
+                    <div>
+                      <div className="stat-label" style={{ marginBottom: 6, color: "var(--emerald)" }}>Practical Everyday Actions</div>
+                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.875rem", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6 }}>
+                        {dom.practical_actions.map((a: string, i: number) => <li key={i}>{a}</li>)}
+                      </ul>
+                    </div>
+                    <div>
+                      <div className="stat-label" style={{ marginBottom: 6, color: "var(--gold)" }}>Traditional Vedic Upayas</div>
+                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.875rem", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6 }}>
+                        {dom.vedic_upayas.map((u: string, i: number) => <li key={i}>{u}</li>)}
+                      </ul>
+                    </div>
+                  </div>
+                </div>
+              );
+            })()}
+        </section>
+      )}
+
+      {/* 4. Interactive Cross-Highlighted Charts: D1 Rashi & D9 Navamsa */}
+      <div className="grid-2">
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">D1 Rashi Chart</h2>
+              <p className="card-subtitle">Hover to cross-highlight · Click any planet to open its full Inspector</p>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+              {highlightedPlanet && (
+                <button type="button" className="btn btn-sm" onClick={() => onHighlightPlanet(null)}>
+                  Clear: {highlightedPlanet}
+                </button>
+              )}
+              <span style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--gold)", whiteSpace: "nowrap" }}>
+                {known ? `${houses.ascendant.sign} Lagna` : "Sign-only"}
+              </span>
+            </div>
+          </div>
+          <VedicChartSvg
+            style={chartStyle}
+            title="D1 Rashi"
+            subtitle={known ? `${houses.ascendant.sign} Lagna` : "Sign-only"}
+            ascSignId={known ? houses.ascendant.sign_id : null}
+            planetsBySign={d1Tokens}
+            badgeBySign={known ? savBadges : undefined}
+            selectedSign={selectedSign}
+            onSelectSign={(s) => setSelectedSign((prev) => (prev === s ? null : s))}
+            highlightedPlanet={highlightedPlanet}
+            onHighlightPlanet={onHighlightPlanet}
+            onInspectPlanet={onInspectPlanet}
+          />
+          {highlightedPlanet && chart.aspects?.outgoing?.[highlightedPlanet] && (
+            <div style={{ marginTop: 10, fontSize: "0.8125rem", color: "var(--gold)", textAlign: "center" }} aria-live="polite">
+              <strong>{highlightedPlanet} Graha Drishti:</strong>{" "}
+              {chart.aspects.outgoing[highlightedPlanet].length
+                ? chart.aspects.outgoing[highlightedPlanet].map((a: any) => `${a.target} (${a.house_offset}th)`).join(" · ")
+                : "No occupied aspect targets"}
+            </div>
+          )}
+          {selectedSign !== null && (
+            <div className="num" style={{ marginTop: 10, fontSize: "0.84rem", color: "var(--text-muted)", textAlign: "center" }}>
+              Selected: <strong>{SIGN_NAMES[selectedSign]}</strong>
+              {known && ` · House ${((selectedSign - houses.ascendant.sign_id + 12) % 12) + 1}`}
+              {ashtakavarga?.sav && ` · SAV ${ashtakavarga.sav[selectedSign]} bindus`}
+            </div>
+          )}
+        </div>
+
+        <div className="card">
+          <div className="card-header">
+            <div>
+              <h2 className="card-title">D9 Navamsa Chart</h2>
+              <p className="card-subtitle">Dharma, inner strength, partnerships & planet fruit quality</p>
+            </div>
+            {known && vargas?.vargas?.D9 && (
+              <span style={{ fontSize: "0.8125rem", fontWeight: 600, color: "var(--primary)", whiteSpace: "nowrap" }}>
+                {vargas.vargas.D9.placements.Ascendant.sign} Lagna
+              </span>
+            )}
+          </div>
+          {known && vargas?.vargas?.D9 ? (
+            <VedicChartSvg
+              style={chartStyle}
+              title="D9 Navamsa"
+              subtitle={`${vargas.vargas.D9.placements.Ascendant.sign} Lagna`}
+              ascSignId={vargas.vargas.D9.asc_sign_id}
+              planetsBySign={d9Tokens}
+              highlightedPlanet={highlightedPlanet}
+              onHighlightPlanet={onHighlightPlanet}
+              onInspectPlanet={onInspectPlanet}
+            />
+          ) : (
+            <div className="banner banner-info" style={{ marginTop: 32 }}>Exact birth time required for D9 Navamsa.</div>
+          )}
+        </div>
+      </div>
+
+      {/* Bhava Chalit shift alert */}
+      {known && shiftedPlanets.length > 0 && (
+        <div className="banner banner-info">
+          <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
+          <div>
+            <strong>Sripati Bhava Chalit Shifts:</strong>{" "}
+            {shiftedPlanets.map((p) => `${p.name} (D1 H${p.house} → Chalit H${p.chalit_house})`).join(" · ")}
+          </div>
+        </div>
+      )}
+
+      {/* 5. Navagraha Positions Table */}
+      <section className="card">
+        <div className="card-header">
+          <div>
+            <h2 className="card-title">Navagraha Positions</h2>
+            <p className="card-subtitle">Swiss Ephemeris DE441 · Click any row to inspect full coordinates, Vargas & Shadbala</p>
+          </div>
+          <span className="badge badge-emerald num">
+            <CheckCircle2 size={13} aria-hidden="true" /> Verified · {meta.ayanamsa_dms || `${meta.ayanamsa_deg}°`}
+          </span>
+        </div>
+        <div className="table-wrap">
+          <table className="data">
+            <thead>
+              <tr>
+                <th>Graha</th>
+                <th>Sign</th>
+                <th>Degree</th>
+                {known && <th>House</th>}
+                <th>Nakshatra · Pada</th>
+                <th>Dignity</th>
+                <th>Status</th>
+                {readingDepth !== "plain" && <th>Avastha</th>}
+                {known && <th><ExplainTerm term="Shadbala" /></th>}
+              </tr>
+            </thead>
+            <tbody>
+              {known && houses?.ascendant && (
+                <tr className="highlight-row">
+                  <td style={{ color: "var(--vermilion)", fontWeight: 700 }}>Ascendant</td>
+                  <td>{houses.ascendant.sign}</td>
+                  <td className="num" style={{ whiteSpace: "nowrap" }}>{houses.ascendant.dms}</td>
+                  <td className="num">H1</td>
+                  <td>{houses.ascendant.nakshatra} P{houses.ascendant.pada}</td>
+                  <td>—</td>
+                  <td style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>Lord: {houses.ascendant.sign_lord}</td>
+                  {readingDepth !== "plain" && <td>—</td>}
+                  <td>—</td>
+                </tr>
+              )}
+              {Object.values(planets).map((p: any) => {
+                const st = states[p.name];
+                const sb = shadbala?.shadbala?.[p.name];
+                const sf = vargas?.special_flags?.[p.name];
+                const isHit = highlightedPlanet === p.name;
+                return (
+                  <tr
+                    key={p.name}
+                    className={isHit ? "highlight-row" : ""}
+                    style={{ cursor: "pointer" }}
+                    onMouseEnter={() => onHighlightPlanet(p.name)}
+                    onMouseLeave={() => onHighlightPlanet(null)}
+                    onClick={() => onInspectPlanet(p.name)}
+                  >
+                    <td style={{ fontWeight: 700, color: PLANET_COLOR[p.name] }}>{p.name}</td>
+                    <td>{p.sign}</td>
+                    <td className="num" style={{ whiteSpace: "nowrap" }}>{p.dms}</td>
+                    {known && (
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>
+                        H{p.house}
+                        {p.chalit_shifted && <span style={{ marginLeft: 5, fontSize: "0.75rem", color: "var(--gold)", fontWeight: 600 }}>→ H{p.chalit_house}</span>}
+                      </td>
+                    )}
+                    <td style={{ whiteSpace: "nowrap" }}>{p.nakshatra} P{p.pada}</td>
+                    <td>
+                      <span
+                        className={`badge ${
+                          st.dignity === "Exalted" || st.dignity === "Own Sign" || st.dignity === "Moolatrikona"
+                            ? "badge-emerald"
+                            : st.dignity === "Debilitated" || st.dignity.includes("Enemy")
+                              ? "badge-vermilion"
+                              : "badge-muted"
+                        }`}
+                      >
+                        {st.dignity}
+                      </span>
+                    </td>
+                    <td>
+                      <div style={{ display: "flex", gap: 5, flexWrap: "wrap", alignItems: "center" }}>
+                        {p.show_retro_badge && <span className="badge badge-primary">Rx</span>}
+                        {st.is_combust && (
+                          <span className="badge badge-vermilion">
+                            <ExplainTerm term="Combust" label={`Combust ${st.sun_separation_deg}°`} context={`${p.name} is within its ${st.combust_orb_deg}° solar orb.`} />
+                          </span>
+                        )}
+                        {sf?.vargottama && (
+                          <span className="badge badge-gold">
+                            <ExplainTerm term="Vargottama" context={`${p.name} occupies ${p.sign} in both D1 and D9.`} />
+                          </span>
+                        )}
+                        {sf?.pushkara_navamsa && (
+                          <span className="badge badge-emerald">
+                            <ExplainTerm term="Pushkara" context={`${p.name} sits in a nourishing Pushkara Navamsa.`} />
+                          </span>
+                        )}
+                        {p.is_mean_node && <span style={{ fontSize: "0.78rem", color: "var(--text-faint)" }}>Mean Node</span>}
+                      </div>
+                    </td>
+                    {readingDepth !== "plain" && (
+                      <td style={{ fontSize: "0.8125rem", color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                        {st.avasthas.baladi.split(" ")[0]} · {st.avasthas.deeptadi.split(" ")[0]}
+                      </td>
+                    )}
+                    {known && (
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>
+                        {sb ? (
+                          <span>
+                            {sb.total_rupas}R{" "}
+                            <span style={{ color: sb.is_strong ? "var(--emerald)" : "var(--vermilion)", fontWeight: 600 }}>
+                              ({sb.ratio}×)
+                            </span>
+                          </span>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                    )}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Special Lagnas & Upagrahas */}
+      {known && upagrahas_lagnas && readingDepth !== "plain" && (
+        <div className="grid-2">
+          <div className="card">
+            <h2 className="card-title" style={{ marginBottom: 12 }}>Special Lagnas (BPHS Ch. 5)</h2>
+            <div className="table-wrap">
+              <table className="data">
+                <thead><tr><th>Lagna</th><th>Sign</th><th>Degree</th><th>Nakshatra</th></tr></thead>
+                <tbody>
+                  {Object.entries(upagrahas_lagnas.special_lagnas).map(([k, v]: [string, any]) => (
+                    <tr key={k}>
+                      <td style={{ fontWeight: 600 }}>{k}</td>
+                      <td>{v.sign}</td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>{v.dms}</td>
+                      <td>{v.nakshatra} P{v.pada}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+          <div className="card">
+            <h2 className="card-title" style={{ marginBottom: 12 }}>Upagrahas & Aprakashya Grahas</h2>
+            <div className="table-wrap">
+              <table className="data">
+                <thead><tr><th>Point</th><th>Sign</th><th>Degree</th><th>Nakshatra</th></tr></thead>
+                <tbody>
+                  {Object.entries(upagrahas_lagnas.upagrahas).map(([k, v]: [string, any]) => (
+                    <tr key={k}>
+                      <td style={{ fontWeight: 600 }}>{k}</td>
+                      <td>{v.sign}</td>
+                      <td className="num" style={{ whiteSpace: "nowrap" }}>{v.dms}</td>
+                      <td>{v.nakshatra} P{v.pada}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+};
