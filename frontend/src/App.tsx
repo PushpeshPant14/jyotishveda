@@ -3,19 +3,22 @@ import { createPortal } from "react-dom";
 import { AnimatePresence, MotionConfig, motion } from "framer-motion";
 import {
   Activity,
-  BookOpen,
-  Calendar,
+  BookMarked,
+  CalendarClock,
+  CalendarDays,
   ChevronDown,
   ChevronRight,
   Compass,
+  Crosshair,
   Download,
   FileText,
   Flower2,
-  Grid,
+  Grid3x3,
   Heart,
-  HelpCircle,
   Layers,
+  LayoutGrid,
   Menu,
+  MessageSquareQuote,
   Moon,
   Orbit,
   PanelLeftClose,
@@ -27,6 +30,7 @@ import {
   Sparkles,
   Star,
   Sun,
+  Sunrise,
   Table2,
   Trash2,
   Upload,
@@ -100,7 +104,7 @@ const NAV_GROUPS = [
     defaultOpen: true,
     items: [
       { id: "overview", label: "Overview", icon: Compass },
-      { id: "birth_chart", label: "Birth Chart", icon: Grid },
+      { id: "birth_chart", label: "Birth Chart", icon: LayoutGrid },
       { id: "planets", label: "Planetary Positions", icon: Table2 },
       { id: "nakshatra", label: "Nakshatra", icon: Moon },
     ],
@@ -110,10 +114,10 @@ const NAV_GROUPS = [
     label: "Predictions & Timing",
     defaultOpen: true,
     items: [
-      { id: "today", label: "Today & Transits", icon: Sun },
+      { id: "today", label: "Today & Transits", icon: Sunrise },
       { id: "dashas", label: "Dashas & Orrery", icon: Orbit },
-      { id: "yearahead", label: "Year Ahead", icon: Calendar },
-      { id: "panchanga", label: "Panchang & Muhurta", icon: Sun },
+      { id: "yearahead", label: "Year Ahead", icon: CalendarDays },
+      { id: "panchanga", label: "Panchang & Muhurta", icon: CalendarClock },
     ],
   },
   {
@@ -121,10 +125,10 @@ const NAV_GROUPS = [
     label: "Advanced Astrology",
     defaultOpen: false,
     items: [
-      { id: "vargas", label: "Vargas (D1–D60)", icon: Layers },
+      { id: "vargas", label: "Vargas (D1–D60)", icon: Grid3x3 },
       { id: "strength", label: "Shadbala & SAV", icon: Activity },
       { id: "jaimini", label: "Jaimini Sutras", icon: Star },
-      { id: "kp", label: "KP System", icon: Orbit },
+      { id: "kp", label: "KP System", icon: Crosshair },
       { id: "yogas", label: "Yogas & Doshas", icon: Sparkles },
       { id: "traditions", label: "Nadi · Tajika · Lal Kitab", icon: Layers },
       { id: "gochara", label: "Prashna & Gochar", icon: Radio },
@@ -144,9 +148,9 @@ const NAV_GROUPS = [
     label: "AI & Learning",
     defaultOpen: true,
     items: [
-      { id: "readings", label: "AI Astrology Assistant", icon: BookOpen },
+      { id: "readings", label: "AI Astrology Assistant", icon: MessageSquareQuote },
       { id: "playbook", label: "Remedies & Playbook", icon: Flower2 },
-      { id: "glossary", label: "Astrology Glossary", icon: HelpCircle },
+      { id: "glossary", label: "Astrology Glossary", icon: BookMarked },
     ],
   },
 ] as const;
@@ -159,7 +163,7 @@ const DEPTH_KEY = "jyotishveda_reading_depth";
 
 const DEPTH_OPTIONS: readonly { id: ReadingDepth; label: string; short: string }[] = [
   { id: "plain", label: "Plain English", short: "Plain" },
-  { id: "balanced", label: "Balanced", short: "Bal" },
+  { id: "balanced", label: "Balanced", short: "Balanced" },
   { id: "scholar", label: "Jyotish Scholar", short: "Scholar" },
 ];
 
@@ -206,8 +210,14 @@ export function App() {
   const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: string } | null>(null);
   const [aiHistory, setAiHistory] = useState<AiMessage[]>([]);
   const [clearConfirm, setClearConfirm] = useState(false);
+  const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
   const savedBtnRef = useRef<HTMLButtonElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
+
+  const showRailTip = (label: string, el: HTMLElement) => {
+    const r = el.getBoundingClientRect();
+    setRailTip({ label, x: r.right + 12, y: r.top + r.height / 2 });
+  };
 
   const pushToast = useCallback((text: string, tone: ToastMsg["tone"] = "ok") => {
     setToasts((prev) => [...prev.slice(-2), { id: Date.now() + Math.random(), text, tone }]);
@@ -425,7 +435,7 @@ export function App() {
         </div>
 
         <nav className="rail-scroll" aria-label={isMobile ? "Mobile Navigation" : "Primary Navigation"}>
-          {NAV_GROUPS.map((grp) => {
+          {NAV_GROUPS.map((grp, gi) => {
             const isOpen = collapsed || Boolean(openGroups[grp.id]);
             return (
               <div key={grp.id} className="rail-group">
@@ -440,7 +450,7 @@ export function App() {
                     {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
                   </button>
                 ) : (
-                  <div style={{ height: 1, background: "var(--glass-border-outer)", margin: "4px 6px" }} />
+                  gi > 0 && <div className="rail-group-divider" aria-hidden="true" />
                 )}
                 {isOpen && grp.items.map(({ id, label, icon: Icon }) => {
                   const active = tab === id;
@@ -449,10 +459,13 @@ export function App() {
                       key={id}
                       type="button"
                       className={`rail-item ${active ? "active" : ""}`}
-                      title={collapsed ? label : undefined}
                       aria-label={collapsed ? label : undefined}
                       aria-current={active ? "page" : undefined}
-                      onClick={() => selectTab(id)}
+                      onMouseEnter={collapsed ? (e) => showRailTip(label, e.currentTarget) : undefined}
+                      onMouseLeave={collapsed ? () => setRailTip(null) : undefined}
+                      onFocus={collapsed ? (e) => showRailTip(label, e.currentTarget) : undefined}
+                      onBlur={collapsed ? () => setRailTip(null) : undefined}
+                      onClick={() => { setRailTip(null); selectTab(id); }}
                     >
                       {active && (
                         <motion.span
@@ -461,7 +474,7 @@ export function App() {
                           transition={{ type: "spring", stiffness: 380, damping: 32 }}
                         />
                       )}
-                      <Icon size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
+                      <Icon size={collapsed ? 17 : 15} strokeWidth={active ? 2.15 : 1.85} style={{ flexShrink: 0 }} aria-hidden="true" />
                       {!collapsed && <span>{label}</span>}
                     </button>
                   );
@@ -526,14 +539,18 @@ export function App() {
           {!isMobile && (
             <button
               type="button"
-              className="btn btn-sm"
-              style={{ width: "100%", justifyContent: collapsed ? "center" : "space-between", padding: collapsed ? "6px 0" : "5px 10px" }}
-              onClick={() => setRailCollapsed((v) => !v)}
+              className={`btn btn-sm ${collapsed ? "rail-expand-btn" : ""}`}
+              style={{ width: collapsed ? 40 : "100%", justifyContent: collapsed ? "center" : "space-between", padding: collapsed ? 0 : "5px 10px" }}
+              onClick={() => { setRailTip(null); setRailCollapsed((v) => !v); }}
+              onMouseEnter={collapsed ? (e) => showRailTip("Expand sidebar", e.currentTarget) : undefined}
+              onMouseLeave={collapsed ? () => setRailTip(null) : undefined}
+              onFocus={collapsed ? (e) => showRailTip("Expand sidebar", e.currentTarget) : undefined}
+              onBlur={collapsed ? () => setRailTip(null) : undefined}
               aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
-              title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+              aria-expanded={!collapsed}
             >
               {!collapsed && <span>Compact rail</span>}
-              {collapsed ? <PanelLeftOpen size={14} /> : <PanelLeftClose size={14} />}
+              {collapsed ? <PanelLeftOpen size={16} aria-hidden="true" /> : <PanelLeftClose size={14} aria-hidden="true" />}
             </button>
           )}
         </div>
@@ -589,9 +606,15 @@ export function App() {
 
                 <div className="toolbar-group topbar-toolbar">
                   {railCollapsed && (
-                    <div className="seg seg-spring" title="Adjust explanation depth">
+                    <div className="seg seg-spring" role="group" aria-label="Reading depth" title="Adjust explanation depth">
                       {DEPTH_OPTIONS.map((opt) => (
-                        <button key={opt.id} type="button" className={readingDepth === opt.id ? "active" : ""} onClick={() => setReadingDepth(opt.id)}>
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={readingDepth === opt.id}
+                          className={readingDepth === opt.id ? "active" : ""}
+                          onClick={() => setReadingDepth(opt.id)}
+                        >
                           {readingDepth === opt.id && (
                             <motion.span layoutId="headerDepthPill" className="seg-active-bg" transition={{ type: "spring", stiffness: 400, damping: 34 }} />
                           )}
@@ -638,7 +661,7 @@ export function App() {
                   )}
 
                   {/* Saved Charts & Data Management */}
-                  <button ref={savedBtnRef} type="button" className="btn btn-sm" onClick={() => setShowProfiles((v) => !v)}>
+                  <button ref={savedBtnRef} type="button" className="btn btn-sm" aria-expanded={showProfiles} aria-haspopup="menu" onClick={() => setShowProfiles((v) => !v)}>
                     Saved ({savedProfiles.length})
                   </button>
                   <PortalMenu
@@ -815,13 +838,14 @@ export function App() {
                       )}
                       {tab === "playbook" && (
                         <>
-                          <ModuleExportBar moduleId="playbook" label="Remedies & Life Playbook" subtitle="Personalized Upayas, Gemstone Safety Check, Wealth & Career" onExportPdf={openPdfExport} />
+                          <ModuleExportBar moduleId="playbook" label="Remedies & Life Playbook" subtitle="Personalized guidance, gemstone safety checks, wealth & career strategy" onExportPdf={openPdfExport} />
                           <PlaybookTab
                             chart={chart}
                             birth={birth}
                             selectedDate={orreryDate}
                             readingDepth={readingDepth}
                             onJumpToDate={(iso) => { setOrreryDate(iso); selectTab("dashas"); }}
+                            onResetToday={() => setOrreryDate(getTodayIso())}
                           />
                         </>
                       )}
@@ -964,6 +988,12 @@ export function App() {
           )}
 
           <AuditDrawer open={auditOpen} onClose={() => setAuditOpen(false)} chart={chart} onCopySuccess={() => pushToast("Verification audit copied", "ok")} />
+          {railTip && railCollapsed && createPortal(
+            <div className="rail-tooltip" role="tooltip" style={{ left: railTip.x, top: railTip.y }}>
+              {railTip.label}
+            </div>,
+            document.body,
+          )}
           <PlanetInspectorDrawer
             planet={inspectedPlanet}
             onClose={() => setInspectedPlanet(null)}

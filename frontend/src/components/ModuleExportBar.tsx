@@ -1,5 +1,5 @@
 import React from "react";
-import { FileText } from "lucide-react";
+import { FileDown } from "lucide-react";
 
 interface Props {
   moduleId: string;
@@ -9,29 +9,47 @@ interface Props {
 }
 
 export const ModuleExportBar: React.FC<Props> = ({ moduleId, label, subtitle, onExportPdf }) => (
-  <div
-    className="no-print"
+  <header
+    className="module-page-header no-print"
     style={{
       display: "flex",
       justifyContent: "space-between",
-      alignItems: "center",
-      gap: 10,
-      marginBottom: 12,
+      alignItems: "flex-end",
+      gap: 14,
+      marginBottom: 14,
+      padding: "2px 4px 0",
       flexWrap: "wrap",
     }}
   >
-    <div style={{ fontSize: "0.84rem", color: "var(--text-muted)" }}>
-      {label && <strong style={{ color: "var(--primary)", marginRight: 6 }}>{label}</strong>}
-      {subtitle}
+    <div style={{ minWidth: 0 }}>
+      {label && (
+        <h1
+          style={{
+            fontSize: "1.4rem",
+            fontWeight: 650,
+            color: "var(--primary)",
+            margin: 0,
+            lineHeight: 1.2,
+          }}
+        >
+          {label}
+        </h1>
+      )}
+      {subtitle && (
+        <p style={{ margin: "4px 0 0", fontSize: "0.875rem", color: "var(--text-muted)", lineHeight: 1.45 }}>
+          {subtitle}
+        </p>
+      )}
     </div>
     <button
       type="button"
       className="btn btn-sm"
+      style={{ flexShrink: 0, background: "var(--glass-bg-soft)" }}
       onClick={() => onExportPdf(moduleId)}
-      aria-label={`Export ${label || moduleId} as PDF`}
+      aria-label={`Export ${label || moduleId} section as PDF`}
     >
-      <FileText size={13} aria-hidden="true" />
-      Export PDF
+      <FileDown size={13} aria-hidden="true" />
+      Section PDF
     </button>
-  </div>
+  </header>
 );

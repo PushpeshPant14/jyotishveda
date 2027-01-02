@@ -36,7 +36,7 @@
   --radius-sm: 12px;
   --radius-tile: 14px;
   --rail-width: 256px;
-  --rail-collapsed: 68px;
+  --rail-collapsed: 78px;
   --spring: cubic-bezier(0.22, 1, 0.36, 1);
   /* Legacy aliases */
   --bg: var(--bg-base);
@@ -283,9 +283,57 @@ button, .btn, .nav-pill, .rail-item, .picker-day, .picker-grid-cell, .tab-btn {
   padding: 2px 6px 10px;
   border-bottom: 1px solid var(--glass-border-outer);
 }
+.app-shell.rail-collapsed .sidebar-rail {
+  padding: 14px 8px 14px 12px;
+}
+.app-shell.rail-collapsed .rail-surface {
+  padding: 12px 7px;
+  border-radius: 20px;
+  align-items: center;
+  gap: 8px;
+}
 .app-shell.rail-collapsed .rail-brand {
   justify-content: center;
-  padding: 2px 0 12px;
+  padding: 2px 0 10px;
+  width: 100%;
+}
+.app-shell.rail-collapsed .brand-crest {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+}
+.app-shell.rail-collapsed .rail-scroll {
+  width: 100%;
+  padding-right: 0;
+  gap: 6px;
+  align-items: center;
+  scrollbar-width: none;
+}
+.app-shell.rail-collapsed .rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+.app-shell.rail-collapsed .rail-group {
+  width: 100%;
+  align-items: center;
+  gap: 4px;
+}
+.app-shell.rail-collapsed .rail-group-divider {
+  width: 24px;
+  height: 1px;
+  background: var(--glass-border-outer);
+  margin: 4px auto;
+}
+.app-shell.rail-collapsed .rail-footer {
+  width: 100%;
+  align-items: center;
+  padding-top: 8px;
+}
+.app-shell.rail-collapsed .rail-expand-btn {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  border-radius: 12px;
 }
 
 .brand-crest {
@@ -399,7 +447,52 @@ button.rail-section-label:hover { color: var(--text); }
 .rail-item.active { color: #fffdf8; background: transparent; font-weight: 650; }
 [data-theme="dark"] .rail-item.active { color: #090d1a; }
 
-.app-shell.rail-collapsed .rail-item { justify-content: center; padding: 9px 0; }
+.app-shell.rail-collapsed .rail-item {
+  width: 40px;
+  height: 40px;
+  min-height: 40px;
+  padding: 0;
+  margin: 0 auto;
+  justify-content: center;
+  border-radius: 12px;
+}
+
+/* Floating Portaled Tooltip for Compact Rail */
+.rail-tooltip {
+  position: fixed;
+  z-index: 2500;
+  transform: translateY(-50%);
+  padding: 6px 11px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: #fffdf8;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: 0 8px 24px rgba(12, 18, 36, 0.28);
+  animation: fadeIn 0.12s ease;
+}
+[data-theme="dark"] .rail-tooltip {
+  background: #f5f0e6;
+  color: #090d1a;
+}
+
+/* Remedy Pillars Full-Width Screen View + 2x2 Print Grid */
+.remedy-pillars-body {
+  display: block;
+}
+.remedy-pane {
+  display: none;
+}
+.remedy-pane.active {
+  display: block;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--glass-bg-soft);
+  border: 1px solid var(--glass-border-outer);
+}
 
 .rail-active-bg {
   position: absolute;
@@ -1010,7 +1103,7 @@ button.rail-section-label:hover { color: var(--text); }
   box-shadow: 0 4px 14px rgba(235, 208, 131, 0.26);
 }
 .btn-primary:hover:not(:disabled) { background: var(--primary); filter: brightness(1.08); }
-.btn-sm { padding: 5.5px 12px; font-size: 0.75rem; /* 12px floor */ }
+.btn-sm { min-height: 32px; padding: 5.5px 12px; font-size: 0.75rem; /* 12px floor */ }
 .btn-icon { width: 32px; height: 32px; padding: 0; border-radius: 10px; }
 
 /* Segmented Controls */
@@ -1504,7 +1597,7 @@ input[type="range"].glass-range::-webkit-slider-thumb {
   .match-form-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (max-width: 1120px) {
+@media (max-width: 1220px) {
   .topbar-inner { flex-wrap: wrap; }
   .topbar-left { flex: 1 1 100%; }
   .topbar-toolbar { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
@@ -1559,6 +1652,8 @@ input[type="range"].glass-range::-webkit-slider-thumb {
   .no-print, .aurora-canvas, .sidebar-rail { display: none !important; }
   .print-only { display: block !important; }
   .print-show { display: block !important; }
+  .remedy-pillars-body { display: grid !important; grid-template-columns: 1fr 1fr !important; gap: 10px !important; }
+  .remedy-pane, .remedy-pane.active { display: block !important; padding: 8px !important; border: 1px solid #ddd !important; background: transparent !important; }
   .app-shell, .app-shell.rail-collapsed { grid-template-columns: 1fr !important; }
   body { background: #fff !important; color: #111 !important; font-size: 11px !important; }
   .card, .orrery-dial-card {

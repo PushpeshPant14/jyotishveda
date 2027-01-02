@@ -56,12 +56,12 @@ export const TodayTransitsTab: React.FC<Props> = ({ birth, initialDate }) => {
       <div className="card">
         <div className="card-header">
           <div>
-            <h3 className="card-title"><Sun size={18} style={{ color: "var(--gold)" }} /> Today's Personal Cosmic Weather</h3>
-            <p className="card-subtitle">Dynamically computed from Chandrabala, Tarabala, Moon Transit BAV & active Pratyantardasha</p>
+            <h2 className="card-title"><Sun size={18} style={{ color: "var(--gold)" }} aria-hidden="true" /> Personal Cosmic Weather</h2>
+            <p className="card-subtitle">Daily energy score from Chandrabala, Tarabala, Moon Transit BAV (out of 8) &amp; active sub-period</p>
           </div>
           <div className="toolbar-group" style={{ width: "auto" }}>
             <GlassDatePicker value={dateIso} onChange={setDateIso} compact ariaLabel="Daily Weather Date" />
-            <button className="btn btn-sm" onClick={() => setDateIso(getTodayIso())}>Today</button>
+            <button type="button" className="btn btn-sm" onClick={() => setDateIso(getTodayIso())}>Today</button>
           </div>
         </div>
 
@@ -111,8 +111,8 @@ export const TodayTransitsTab: React.FC<Props> = ({ birth, initialDate }) => {
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title"><Compass size={17} /> Smart Muhurta Windows ({data.date_iso})</h3>
-              <p className="card-subtitle">Color-coded Peak, Neutral & Avoid blocks combining Abhijit, Choghadiya, Rahu Kaal, Yamaganda & Gulika</p>
+              <h2 className="card-title"><Compass size={17} aria-hidden="true" /> Smart Muhurta Windows ({data.date_iso})</h2>
+              <p className="card-subtitle">Color-coded Peak, Neutral &amp; Avoid blocks combining Abhijit, Choghadiya, Rahu Kaal, Yamaganda &amp; Gulika</p>
             </div>
             <div style={{ display: "flex", gap: 5, flexWrap: "wrap" }}>
               {data.avoid_windows.map((a: any) => (
@@ -155,8 +155,8 @@ export const TodayTransitsTab: React.FC<Props> = ({ birth, initialDate }) => {
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title"><ShieldAlert size={17} /> Major Slow-Moving Transits & Sade Sati Tracker</h3>
-              <p className="card-subtitle">Exact Swiss Ephemeris sign entry & exit dates with live progression bars</p>
+              <h2 className="card-title"><ShieldAlert size={17} aria-hidden="true" /> Major Slow-Moving Transits &amp; Sade Sati Tracker</h2>
+              <p className="card-subtitle">Exact Swiss Ephemeris sign entry &amp; exit dates with live progression bars</p>
             </div>
           </div>
           <div className="grid-2">

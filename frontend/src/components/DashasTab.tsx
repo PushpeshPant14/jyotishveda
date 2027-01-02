@@ -57,8 +57,8 @@ export const DashasTab: React.FC<Props> = ({
           <div>
             <div className="card-header">
               <div>
-                <h3 className="card-title"><Activity size={17} /> Life-Timeline Intensity Wave (Age 0–90)</h3>
-                <p className="card-subtitle">Composite favorability from Dasha lord dignity, house ownership, Shadbala & SAV bindus</p>
+                <h2 className="card-title"><Activity size={17} aria-hidden="true" /> Life-Timeline Intensity Wave (Age 0–90)</h2>
+                <p className="card-subtitle">Composite favorability from Dasha lord dignity, house ownership, Shadbala &amp; SAV bindus</p>
               </div>
               <div className="toolbar-group" style={{ width: "auto" }}>
                 <GlassDatePicker value={refDate} onChange={onRefDateChange} compact ariaLabel="Dasha Lookup Date" />
@@ -99,19 +99,19 @@ export const DashasTab: React.FC<Props> = ({
       </div>
 
       {/* System Switch */}
-      <div className="seg" style={{ alignSelf: "flex-start" }}>
-        <button className={sys === "vimshottari" ? "active" : ""} onClick={() => setSys("vimshottari")}>Vimshottari (MD/AD/PD)</button>
-        <button className={sys === "yogini" ? "active" : ""} onClick={() => setSys("yogini")}>Yogini (36y)</button>
-        <button className={sys === "ashtottari" ? "active" : ""} onClick={() => setSys("ashtottari")}>Ashtottari (108y)</button>
-        <button className={sys === "chara" ? "active" : ""} onClick={() => setSys("chara")}>Chara Dasha</button>
-        <button className={sys === "conditional" ? "active" : ""} onClick={() => setSys("conditional")}>Conditional</button>
+      <div className="seg" style={{ alignSelf: "flex-start" }} role="tablist" aria-label="Dasha system">
+        <button type="button" role="tab" aria-selected={sys === "vimshottari"} className={sys === "vimshottari" ? "active" : ""} onClick={() => setSys("vimshottari")}>Vimshottari (MD/AD/PD)</button>
+        <button type="button" role="tab" aria-selected={sys === "yogini"} className={sys === "yogini" ? "active" : ""} onClick={() => setSys("yogini")}>Yogini (36y)</button>
+        <button type="button" role="tab" aria-selected={sys === "ashtottari"} className={sys === "ashtottari" ? "active" : ""} onClick={() => setSys("ashtottari")}>Ashtottari (108y)</button>
+        <button type="button" role="tab" aria-selected={sys === "chara"} className={sys === "chara" ? "active" : ""} onClick={() => setSys("chara")}>Chara Dasha</button>
+        <button type="button" role="tab" aria-selected={sys === "conditional"} className={sys === "conditional" ? "active" : ""} onClick={() => setSys("conditional")}>Conditional</button>
       </div>
 
       {sys === "vimshottari" && (
         <div className="card">
           <div className="card-header">
             <div>
-              <h3 className="card-title"><Clock size={17} /> Vimshottari Mahadasha → Antardasha → Pratyantardasha</h3>
+              <h2 className="card-title"><Clock size={17} aria-hidden="true" /> Vimshottari Mahadasha → Antardasha → Pratyantardasha</h2>
               <p className="card-subtitle">Birth balance: {vimshottari.birth_balance.lord} ({vimshottari.birth_balance.human}) · Click any period to sync Orrery</p>
             </div>
           </div>
@@ -121,22 +121,25 @@ export const DashasTab: React.FC<Props> = ({
               const isOpen = openMd ? openMd === md.lord : isActive;
               return (
                 <div key={md.lord} style={{ border: isActive ? "1.5px solid var(--gold)" : "1px solid var(--glass-border-outer)", borderRadius: 14, overflow: "hidden" }}>
-                  <div
+                  <button
+                    type="button"
+                    aria-expanded={isOpen}
                     onClick={() => { setOpenMd(isOpen ? "__none__" : md.lord); onHighlightPlanet(md.lord); }}
                     style={{
-                      display: "flex", justifyContent: "space-between", alignItems: "center",
-                      padding: "10px 14px", cursor: "pointer",
+                      width: "100%", border: "none", fontFamily: "inherit", color: "inherit", textAlign: "left",
+                      display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8,
+                      padding: "11px 14px", cursor: "pointer",
                       background: isActive ? "var(--gold-soft)" : "var(--glass-bg-soft)",
                     }}
                   >
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                       <span style={{ fontWeight: 700, color: PLANET_COLOR[md.lord] }}>{md.lord} Mahadasha</span>
-                      <span className="badge badge-muted mono">{md.full_years}y</span>
+                      <span className="badge badge-muted num">{md.full_years}y</span>
                       {md.is_birth_balance && <span className="badge badge-primary">Birth Balance</span>}
                       {isActive && <span className="badge badge-gold">Active</span>}
                     </div>
                     <span className="num" style={{ fontSize: "0.84rem", whiteSpace: "nowrap" }}>{md.start} → {md.end}</span>
-                  </div>
+                  </button>
                   {isOpen && (
                     <div style={{ padding: 12, display: "flex", flexDirection: "column", gap: 6 }}>
                       {md.antardashas.map((ad: any) => {
@@ -145,34 +148,39 @@ export const DashasTab: React.FC<Props> = ({
                         const adOpen = openAd ? openAd === key : adActive;
                         return (
                           <div key={key} style={{ border: "1px solid var(--glass-border-outer)", borderRadius: 10, overflow: "hidden" }}>
-                            <div
+                            <button
+                              type="button"
+                              aria-expanded={adOpen}
                               onClick={() => { setOpenAd(adOpen ? "__none__" : key); onRefDateChange(ad.start); }}
                               style={{
-                                display: "flex", justifyContent: "space-between", padding: "7px 11px",
+                                width: "100%", border: "none", fontFamily: "inherit", color: "inherit", textAlign: "left",
+                                display: "flex", justifyContent: "space-between", flexWrap: "wrap", gap: 6, padding: "8px 11px",
                                 cursor: "pointer", fontSize: "0.84rem",
                                 background: adActive ? "var(--primary-soft)" : "transparent",
                               }}
                             >
                               <span><strong>{md.lord} – {ad.lord}</strong> {adActive && <span className="badge badge-emerald" style={{ marginLeft: 6 }}>Active AD</span>}</span>
                               <span className="num" style={{ whiteSpace: "nowrap" }}>{ad.start} → {ad.end}</span>
-                            </div>
+                            </button>
                             {adOpen && ad.pratyantardashas && (
                               <div style={{ padding: "8px 11px", background: "var(--glass-bg-soft)", display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(185px, 1fr))", gap: 6 }}>
                                 {ad.pratyantardashas.map((pd: any) => {
                                   const pdActive = adActive && pd.lord === (exactActive?.pd || vimshottari.active.pratyantardasha);
                                   return (
-                                    <div
+                                    <button
                                       key={pd.lord + pd.start}
+                                      type="button"
                                       onClick={() => onRefDateChange(pd.start)}
                                       style={{
-                                        padding: "5px 8px", borderRadius: 8, cursor: "pointer",
+                                        fontFamily: "inherit", color: "inherit", textAlign: "left",
+                                        padding: "6px 9px", borderRadius: 8, cursor: "pointer",
                                         border: pdActive ? "1px solid var(--gold)" : "1px solid var(--glass-border-outer)",
                                         background: pdActive ? "var(--gold-soft)" : "var(--glass-bg)", fontSize: "0.78rem",
                                       }}
                                     >
                                       <strong>{pd.lord}</strong> {pdActive && "• Active"}
-                                      <div className="mono" style={{ color: "var(--text-muted)" }}>{pd.start} → {pd.end}</div>
-                                    </div>
+                                      <div className="num" style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>{pd.start} → {pd.end}</div>
+                                    </button>
                                   );
                                 })}
                               </div>
