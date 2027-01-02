@@ -207,7 +207,14 @@ export const DashasTab: React.FC<Props> = ({
                 {yogini.mahadashas.map((m: any, i: number) => {
                   const isAct = m.start <= refDate && refDate < m.end;
                   return (
-                    <tr key={i} className={isAct ? "highlight-row" : ""} style={{ cursor: "pointer" }} onClick={() => onRefDateChange(m.start)}>
+                    <tr
+                      key={i}
+                      tabIndex={0}
+                      className={isAct ? "highlight-row" : ""}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => onRefDateChange(m.start)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRefDateChange(m.start); } }}
+                    >
                       <td><strong>{m.yogini}</strong> ({m.lord})</td>
                       <td className="mono">{m.years}y</td>
                       <td className="mono">{m.start}</td>
@@ -240,7 +247,14 @@ export const DashasTab: React.FC<Props> = ({
                 {ashtottari.mahadashas.map((m: any) => {
                   const isAct = m.start <= refDate && refDate < m.end;
                   return (
-                    <tr key={m.lord} className={isAct ? "highlight-row" : ""} style={{ cursor: "pointer" }} onClick={() => onRefDateChange(m.start)}>
+                    <tr
+                      key={m.lord}
+                      tabIndex={0}
+                      className={isAct ? "highlight-row" : ""}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => onRefDateChange(m.start)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRefDateChange(m.start); } }}
+                    >
                       <td style={{ fontWeight: 700, color: PLANET_COLOR[m.lord] }}>{m.lord}</td>
                       <td className="mono">{m.years}y</td>
                       <td className="mono">{m.start}</td>
@@ -270,7 +284,14 @@ export const DashasTab: React.FC<Props> = ({
                 {chara.mahadashas.map((m: any, i: number) => {
                   const isAct = m.start <= refDate && refDate < m.end;
                   return (
-                    <tr key={i} className={isAct ? "highlight-row" : ""} style={{ cursor: "pointer" }} onClick={() => onRefDateChange(m.start)}>
+                    <tr
+                      key={i}
+                      tabIndex={0}
+                      className={isAct ? "highlight-row" : ""}
+                      style={{ cursor: "pointer" }}
+                      onClick={() => onRefDateChange(m.start)}
+                      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onRefDateChange(m.start); } }}
+                    >
                       <td className="mono">{m.cycle}</td>
                       <td><strong>{m.sign}</strong></td>
                       <td>{m.lord_used}</td>

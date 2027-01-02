@@ -129,7 +129,14 @@ export const StrengthTab: React.FC<Props> = ({ chart, highlightedPlanet, onHighl
             </thead>
             <tbody>
               {avPlanets.map((p) => (
-                <tr key={p} onClick={() => setBavPlanet(p)} style={{ cursor: "pointer" }} className={bavPlanet === p ? "highlight-row" : ""}>
+                <tr
+                  key={p}
+                  tabIndex={0}
+                  onClick={() => setBavPlanet(p)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setBavPlanet(p); } }}
+                  style={{ cursor: "pointer" }}
+                  className={bavPlanet === p ? "highlight-row" : ""}
+                >
                   <td style={{ fontWeight: 700, color: PLANET_COLOR[p] }}>{p}</td>
                   {av.bav[p].bindus.map((v: number, i: number) => (
                     <td key={i} className="mono" style={{ fontWeight: v >= 5 ? 700 : 400, color: v >= 5 ? "var(--emerald)" : v <= 2 ? "var(--vermilion)" : undefined }}>{v}</td>

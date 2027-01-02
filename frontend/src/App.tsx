@@ -404,16 +404,20 @@ export function App() {
 
   const clearAllLocalData = () => {
     try {
-      localStorage.removeItem(STORAGE_KEY);
-      localStorage.removeItem("jyotishveda_ai_settings_v2");
-      localStorage.removeItem("jyotishveda_ai_history_v2");
-      localStorage.removeItem("jyotishveda_byok_v1");
+      const toRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i += 1) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith("jyotishveda_")) toRemove.push(k);
+      }
+      toRemove.forEach((k) => localStorage.removeItem(k));
     } catch {}
     setSavedProfiles([]);
     setAiHistory([]);
+    setReadingDepth("balanced");
+    setTextScale("comfortable");
     setClearConfirm(false);
     setShowProfiles(false);
-    pushToast("Cleared saved profiles, chat history & local API keys", "info");
+    pushToast("Cleared all saved profiles, chat history, trackers, pins & local API keys", "info");
   };
 
   const selectTab = (id: string) => {

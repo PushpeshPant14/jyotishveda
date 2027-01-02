@@ -352,7 +352,15 @@ export const NakshatraTab: React.FC<CoreProps> = ({
               const pd = chart.planets[pname];
               if (!pd) return null;
               return (
-                <tr key={pname} onClick={() => onInspectPlanet(pname)} style={{ cursor: "pointer" }}>
+                <tr
+                  key={pname}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Inspect ${pname}`}
+                  onClick={() => onInspectPlanet(pname)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onInspectPlanet(pname); } }}
+                  style={{ cursor: "pointer" }}
+                >
                   <td><strong style={{ color: "var(--primary)" }}>{pname}</strong></td>
                   <td>{pd.sign}</td>
                   <td>{pd.nakshatra}</td>
