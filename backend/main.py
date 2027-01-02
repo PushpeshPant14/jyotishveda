@@ -23,7 +23,7 @@ from jyotish.ephemeris import calc_all_planets, calc_compact_positions, calc_hou
 from jyotish.geocoding import search_locations
 from jyotish.matching import compute_compatibility
 from jyotish.nadi_tajika_lalkitab import compute_varshaphala
-from jyotish.openrouter import list_provider_models, run_grounded_ai, test_provider_connection
+from jyotish.openrouter import VALID_PROVIDERS, list_provider_models, run_grounded_ai, test_provider_connection
 from jyotish.panchanga import compute_panchanga
 from jyotish.pdf_report import MODULE_TITLES, export_csv_bytes, export_json_bytes, generate_pdf_report
 from jyotish.playbook import build_playbook
@@ -166,9 +166,10 @@ class PanchangaRequest(BaseModel):
 class AIInterpretRequest(BaseModel):
     birth: BirthInput
     question: str = Field(min_length=2, max_length=1200)
-    provider: str = Field(default="openrouter")  # "openrouter" | "gemini" | "openai"
+    provider: str = Field(default="openrouter")  # "openrouter" | "gemini" | "openai" | "custom"
     api_key: Optional[str] = None
     model: Optional[str] = None
+    base_url: Optional[str] = None
     reading_depth: str = Field(default="balanced")
     history: Optional[List[Dict[str, str]]] = None
 
@@ -177,6 +178,15 @@ class AITestRequest(BaseModel):
     provider: str = Field(default="openrouter")
     api_key: str = Field(default="")
     model: Optional[str] = None
+    base_url: Optional[str] = None
+
+
+class AIModelsRequest(BaseModel):
+    provider: str = Field(default="openrouter")
+    refresh: bool = False
+    free_only: bool = False
+    api_key: Optional[str] = None
+    base_url: Optional[str] = None
 
 
 class ExportPdfRequest(BaseModel):
@@ -505,27 +515,43 @@ def api_event_context(req: EventContextRequest) -> Dict[str, Any]:
 def api_ai_models(
     provider: str = Query(default="openrouter"),
     refresh: bool = Query(default=False),
+    free_only: bool = Query(default=False),
 ) -> Dict[str, Any]:
-    if provider not in ("openrouter", "gemini", "openai"):
-        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, or openai.")
-    return list_provider_models(provider=provider, refresh=refresh)
+    if provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, openai, or custom.")
+    return list_provider_models(provider=provider, refresh=refresh, free_only=free_only)
+
+
+@app.post("/api/ai/models")
+def api_ai_models_post(req: AIModelsRequest, request: Request) -> Dict[str, Any]:
+    """Fetch live provider models using optional BYOK key sent safely in POST body (never query string)."""
+    _check_rate(request, "ai_models", limit=20, window_seconds=60)
+    if req.provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, openai, or custom.")
+    return list_provider_models(
+        provider=req.provider,
+        refresh=req.refresh,
+        free_only=req.free_only,
+        api_key=req.api_key,
+        base_url=req.base_url,
+    )
 
 
 @app.post("/api/ai/test")
 async def api_ai_test(req: AITestRequest, request: Request) -> Dict[str, Any]:
-    """Test OpenRouter / Gemini / OpenAI API key connectivity safely without logging secrets."""
+    """Test OpenRouter / Gemini / OpenAI / custom endpoint connectivity safely without logging secrets."""
     _check_rate(request, "ai_test", limit=15, window_seconds=60)
-    if req.provider not in ("openrouter", "gemini", "openai"):
-        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, or openai.")
-    return await test_provider_connection(req.provider, req.api_key, model=req.model)
+    if req.provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, openai, or custom.")
+    return await test_provider_connection(req.provider, req.api_key, model=req.model, base_url=req.base_url)
 
 
 @app.post("/api/ai/interpret")
 async def api_ai_interpret(req: AIInterpretRequest, request: Request) -> Dict[str, Any]:
-    """Grounded AI Q&A (OpenRouter / Gemini / OpenAI) with deterministic offline fallback & verification."""
+    """Grounded AI Q&A (any provider/model) with deterministic offline fallback & placement check."""
     _check_rate(request, "ai_interpret", limit=25, window_seconds=60)
-    if req.provider not in ("openrouter", "gemini", "openai"):
-        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, or openai.")
+    if req.provider not in VALID_PROVIDERS:
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, openai, or custom.")
     chart = _run_chart(req.birth)
     try:
         return await run_grounded_ai(
@@ -534,6 +560,7 @@ async def api_ai_interpret(req: AIInterpretRequest, request: Request) -> Dict[st
             provider=req.provider,
             api_key=req.api_key,
             model=req.model,
+            base_url=req.base_url,
             reading_depth=req.reading_depth,
             history=req.history,
         )

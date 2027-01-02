@@ -423,9 +423,25 @@ def test_openrouter_models_key_masking_and_mocked_responses(monkeypatch):
     assert "1234567890" not in mask_api_key("sk-or-v1-1234567890abcdef")
     assert mask_api_key("") == ""
 
-    models_r = client.get("/api/ai/models?provider=openrouter")
+    models_r = client.get("/api/ai/models?provider=openrouter&free_only=true")
     assert models_r.status_code == 200
-    assert len(models_r.json()["models"]) >= 5
+    mr = models_r.json()
+    assert mr["default_model"] == "openrouter/free"
+    assert len(mr["models"]) >= 1
+    assert all(m.get("is_free") is True for m in mr["models"])
+    assert not any("lyria" in m["id"].lower() for m in mr["models"])
+
+    # Verify custom OpenAI-compatible SSRF guard & <think> stripping
+    with pytest.raises(ValueError, match="Blocked"):
+        openrouter._validate_custom_base_url("http://169.254.169.254/latest/meta-data")
+    with pytest.raises(ValueError, match="Private"):
+        openrouter._validate_custom_base_url("http://10.0.0.5/v1")
+    assert openrouter._validate_custom_base_url("https://api.groq.com/openai/v1/chat/completions") == "https://api.groq.com/openai/v1"
+    assert openrouter._extract_openai_text({"choices": [{"message": {"content": "<think>internal</think>Grounded reply."}}]}) == "Grounded reply."
+
+    # Verify POST /api/ai/models rejects unknown provider
+    bad_p = client.post("/api/ai/models", json={"provider": "bogus"})
+    assert bad_p.status_code == 400
 
     # Offline fallback produces 7 structured sections
     birth_json = {
@@ -470,7 +486,7 @@ def test_openrouter_models_key_masking_and_mocked_responses(monkeypatch):
     assert r404["ok"] is False and "not found" in r404["error"].lower()
 
     _FakeClient.resp = _FakeResp(200, {"choices": []})
-    with pytest.raises(ValueError, match="Malformed OpenRouter"):
+    with pytest.raises(ValueError, match="Malformed provider"):
         asyncio.run(openrouter.run_grounded_ai(_sample_delhi_chart(), "Career?", provider="openrouter", api_key="sk-or-test-1234"))
 
 
