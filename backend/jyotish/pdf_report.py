@@ -789,8 +789,16 @@ def generate_pdf_report(
             accent = SAGE if "Strength" in item["tag"] else AMBER if "Watch" in item["tag"] else GOLD
             pdf.callout(f"{item['tag']} — {item['title']}", body, accent=accent)
         if include_tables and ins.get("life_domains"):
-            rows = [[d["domain"], f"H{d['house']}", f"{d['score']}/100 ({d['rating']})", d["summary_scholar"] if depth == "scholar" else d["summary_plain"]] for d in ins["life_domains"]]
-            pdf.data_table(["Life Area", "House", "Score", "Explanation"], rows, [36, 15, 31, 100], font_size=7.2)
+            rows = [
+                [
+                    d["domain"],
+                    f"H{d['house']}",
+                    f"{d['score']} ({d['rating']})" + (f"\nFull: {d['blueprint']['full_score']} ({d['blueprint']['full_rating']})" if d.get("blueprint") else ""),
+                    d["summary_scholar"] if depth == "scholar" else f"{d['summary_plain']}\n{d.get('reframe_note', '')}".strip(),
+                ]
+                for d in ins["life_domains"]
+            ]
+            pdf.data_table(["Life Area", "House", "Ease / Full Blueprint", "Calm Explanation & Reframe"], rows, [36, 14, 38, 94], font_size=7.0)
 
     # ── BIRTH CHARTS (D1 & D9 VECTOR) ───────────────────────────────────────
     if want("birth_chart") and include_charts:

@@ -55,7 +55,143 @@ def _planet_power(planet: str, chart: Dict[str, Any]) -> float:
     return max(10.0, min(100.0, val))
 
 
-def _house_score(h_num: int, chart: Dict[str, Any], extra_planets: List[str], label: str, desc_plain: str, actions: List[str], upayas: List[str]) -> Dict[str, Any]:
+def _calm_rating(score: int) -> str:
+    if score >= 76:
+        return "Natural Flow"
+    if score >= 62:
+        return "Strong"
+    if score >= 48:
+        return "Steady Growth"
+    return "Deliberate Focus"
+
+
+def _find_next_boost_window(chart: Dict[str, Any], planets_of_interest: List[str]) -> Optional[Dict[str, str]]:
+    """Return the next upcoming Vimshottari Antardasha ruled by the house lord or domain Karakas."""
+    vim = (chart.get("dashas") or {}).get("vimshottari") or {}
+    mds = vim.get("mahadashas") or []
+    if not mds:
+        return None
+    ref_iso = chart["meta"].get("ref_date_iso") or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    wanted = set(planets_of_interest)
+    for md in mds:
+        for ad in md.get("antardashas") or []:
+            if ad["end"] <= ref_iso:
+                continue
+            if ad["lord"] in wanted:
+                is_now = ad["start"] <= ref_iso < ad["end"]
+                return {
+                    "period": f"{md['lord']}–{ad['lord']}",
+                    "lord": ad["lord"],
+                    "start": ad["start"],
+                    "end": ad["end"],
+                    "status": "Active now" if is_now else "Upcoming",
+                }
+    return None
+
+
+def _single_pillar(h_num: int, label: str, meaning: str, chart: Dict[str, Any]) -> Dict[str, Any]:
+    asc_s = chart["houses"]["ascendant"]["sign_id"]
+    sign_id = (asc_s + h_num - 1) % 12
+    lord = SIGN_LORDS[sign_id]
+    lord_h = chart["planets"][lord]["house"]
+    sav_pts = chart["ashtakavarga"]["sav"][sign_id]
+    sav_norm = max(10.0, min(100.0, (sav_pts - 15) * 4.5))
+    lord_pwr = _planet_power(lord, chart)
+    place_adj = 6.0 if lord_h in (1, 4, 5, 7, 9, 10, 11) else (-5.0 if lord_h in (6, 8, 12) else 1.5)
+    p_score = round(max(20.0, min(96.0, lord_pwr * 0.58 + sav_norm * 0.42 + place_adj)))
+    return {
+        "house": h_num,
+        "label": label,
+        "sign": SIGN_NAMES[sign_id],
+        "lord": lord,
+        "lord_house": lord_h,
+        "sav": sav_pts,
+        "score": p_score,
+        "rating": _calm_rating(p_score),
+        "meaning": meaning,
+    }
+
+
+def _divisional_snapshot(varga_id: str, chart: Dict[str, Any], focus_label: str) -> str:
+    vg = ((chart.get("vargas") or {}).get("vargas") or {}).get(varga_id)
+    if not vg:
+        return f"{varga_id} chart available with exact birth time."
+    v_asc = vg["placements"].get("Ascendant", {})
+    v_sign = v_asc.get("sign", "—")
+    if varga_id == "D2":
+        sun_c = sum(1 for p in SEVEN_PLANETS if vg["placements"].get(p, {}).get("sign") == "Leo")
+        moon_c = sum(1 for p in SEVEN_PLANETS if vg["placements"].get(p, {}).get("sign") == "Cancer")
+        style = "independent / high-initiative earning" if sun_c > moon_c else "steady compounding / collaborative wealth"
+        return f"D2 Hora ({focus_label}): {sun_c} Sun Hora / {moon_c} Moon Hora — favors {style}."
+    return f"{varga_id} {vg['name']} ({focus_label}): rising sign is {v_sign} (ruled by {v_asc.get('sign_lord', '—')})."
+
+
+def _build_domain_blueprint(
+    chart: Dict[str, Any],
+    *,
+    scope_label: str,
+    narrow_label: str,
+    pillar_defs: List[tuple[int, str, str]],
+    varga_id: str,
+    varga_focus: str,
+    when_low_guide: List[str],
+    playbook_section: Optional[str] = None,
+) -> Dict[str, Any]:
+    pillars = [_single_pillar(h, lbl, meaning, chart) for h, lbl, meaning in pillar_defs]
+    full_score = round(sum(p["score"] for p in pillars) / max(1, len(pillars)))
+    strongest = max(pillars, key=lambda p: p["score"])
+    return {
+        "scope_label": scope_label,
+        "narrow_label": narrow_label,
+        "full_score": full_score,
+        "full_rating": _calm_rating(full_score),
+        "pillars": pillars,
+        "divisional_note": _divisional_snapshot(varga_id, chart, varga_focus),
+        "strength_anchor": (
+            f"House {strongest['house']} ({strongest['label']} in {strongest['sign']}, "
+            f"SAV {strongest['sav']} pts, ruled by {strongest['lord']}) is your strongest anchor here."
+        ),
+        "when_low_guide": when_low_guide,
+        "playbook_section": playbook_section,
+    }
+
+
+def _reframe_house_placement(lord: str, lord_h: int, sav_pts: int, dasha_bonus: float, score: int) -> str:
+    parts: List[str] = []
+    if lord_h == 6:
+        parts.append(f"Because {lord} sits in House 6, progress here comes through practical skill, consistency, and solving real problems rather than passive luck.")
+    elif lord_h == 8:
+        parts.append(f"Because {lord} sits in House 8, growth favors patience, research, depth, and transforming setbacks into resilience.")
+    elif lord_h == 12:
+        parts.append(f"Because {lord} sits in House 12, strengths often unfold behind the scenes, abroad, remotely, or through quiet focus and boundaries.")
+    else:
+        parts.append(f"{lord} occupies House {lord_h}, giving direct visibility to this life area.")
+
+    if sav_pts < 26:
+        parts.append(f"Ashtakavarga support is moderate ({sav_pts} pts vs ~28 average), so simple systems beat guesswork.")
+    elif sav_pts >= 30:
+        parts.append(f"Strong Ashtakavarga support ({sav_pts} pts) gives smoother traction when you show up steadily.")
+
+    if dasha_bonus == 0:
+        parts.append("Your current planetary period isn't directly boosting this house right now — its ease index rises by up to +10 points when a linked period activates.")
+    else:
+        parts.append(f"Your active planetary period is currently adding +{int(dasha_bonus)} points of extra tailwind.")
+
+    if score < 48:
+        parts.append("A lower score never means failure or lack — it highlights where clear routines and patience create the biggest payoff.")
+    return " ".join(parts)
+
+
+def _house_score(
+    h_num: int,
+    chart: Dict[str, Any],
+    extra_planets: List[str],
+    label: str,
+    desc_plain: str,
+    actions: List[str],
+    upayas: List[str],
+    blueprint: Dict[str, Any],
+) -> Dict[str, Any]:
     asc_s = chart["houses"]["ascendant"]["sign_id"]
     sign_id = (asc_s + h_num - 1) % 12
     lord = SIGN_LORDS[sign_id]
@@ -68,13 +204,13 @@ def _house_score(h_num: int, chart: Dict[str, Any], extra_planets: List[str], la
     # Placement bonus/penalty for house lord
     if lord_h in (1, 4, 5, 7, 9, 10, 11):
         place_adj = 8.0
-        place_note = f"{lord} well-placed in H{lord_h}"
+        place_note = f"{lord} well-placed in House {lord_h}"
     elif lord_h in (6, 8, 12):
         place_adj = -7.0
-        place_note = f"{lord} placed in growth/challenge house H{lord_h}"
+        place_note = f"{lord} in effort/growth House {lord_h} (rewards steady skill)"
     else:
         place_adj = 2.0
-        place_note = f"{lord} placed in H{lord_h}"
+        place_note = f"{lord} placed in House {lord_h}"
 
     # Active Dasha resonance bonus
     active = ((chart.get("dashas") or {}).get("vimshottari") or {}).get("active") or {}
@@ -89,20 +225,31 @@ def _house_score(h_num: int, chart: Dict[str, Any], extra_planets: List[str], la
         dasha_bonus += 4.0
         dasha_note = (dasha_note + " & " if dasha_note else "Activated by ") + f"{ad} Antardasha"
 
-    score = round(max(18.0, min(98.0, lord_pwr * 0.40 + karaka_pwr * 0.30 + sav_norm * 0.25 + place_adj + dasha_bonus)))
-    rating = "Thriving" if score >= 76 else "Strong" if score >= 62 else "Balanced" if score >= 48 else "Needs Care"
+    base_raw = lord_pwr * 0.40 + karaka_pwr * 0.30 + sav_norm * 0.25 + place_adj
+    base_score = round(max(18.0, min(98.0, base_raw)))
+    score = round(max(18.0, min(98.0, base_raw + dasha_bonus)))
+    potential_score = round(max(score, min(98.0, base_raw + 10.0)))
+    rating = _calm_rating(score)
+    next_window = _find_next_boost_window(chart, [lord, *extra_planets])
+
     return {
         "id": label.lower().split()[0],
         "domain": label,
         "house": h_num,
+        "sign": SIGN_NAMES[sign_id],
         "score": score,
+        "base_score": base_score,
+        "potential_score": potential_score,
         "rating": rating,
-        "summary_plain": desc_plain.format(rating=rating.lower(), score=score, sign=SIGN_NAMES[sign_id]),
+        "reframe_note": _reframe_house_placement(lord, lord_h, sav_pts, dasha_bonus, score),
+        "next_window": next_window,
+        "blueprint": blueprint,
+        "summary_plain": desc_plain.format(rating=rating.lower(), sign=SIGN_NAMES[sign_id]),
         "summary_scholar": f"H{h_num} ({SIGN_NAMES[sign_id]}, SAV {sav_pts}) · Lord {lord} ({round(lord_pwr)}/100, in H{lord_h}) · Karaka(s) {', '.join(extra_planets)}" + (f" · {dasha_note}" if dasha_note else ""),
         "factors": [
-            {"name": f"H{h_num} Lord ({lord})", "value": round(lord_pwr), "note": place_note},
-            {"name": f"SAV Support ({SIGN_NAMES[sign_id]})", "value": round(sav_norm), "note": f"{sav_pts} bindus (avg ~28)"},
-            {"name": f"Natural Karaka ({', '.join(extra_planets)})", "value": round(karaka_pwr), "note": "Dignity + Shadbala composite"},
+            {"name": f"House {h_num} Ruler ({lord})", "value": round(lord_pwr), "note": place_note},
+            {"name": f"SAV Support ({SIGN_NAMES[sign_id]})", "value": round(sav_norm), "note": f"{sav_pts} pts (avg ~28)"},
+            {"name": f"Natural Indicators ({', '.join(extra_planets)})", "value": round(karaka_pwr), "note": "Dignity + Shadbala composite"},
         ],
         "practical_actions": actions,
         "vedic_upayas": upayas,
@@ -189,37 +336,132 @@ def build_insights(chart: Dict[str, Any]) -> Dict[str, Any]:
         },
     ]
 
-    # 2. 5 Life-Domain Scorecards
+    # 2. 5 Life-Domain Scorecards + Full Multi-House Blueprints (calm, non-fatalistic!)
     domains = [
         _house_score(
             10, chart, ["Sun", "Saturn", "Mercury"], "Career & Purpose",
-            "Your 10th house ({sign}) scores {score}/100 ({rating}), pointing to how naturally work, visibility, and steady legacy build.",
-            ["Schedule key launches or negotiations during supportive Antardashas/Abhijit windows.", "Play to strengths of your highest-Shadbala planet when choosing leadership roles."],
-            ["Offer morning sunlight mindfulness / gratitude for Sun vitality (no fear-based rituals).", "Practice Saturday service or mentoring for grounded Saturnian karma."],
+            "How work, visibility, and long-term reputation develop ({sign}). Click to explore your full career blueprint across Houses 10, 6 & 11.",
+            ["Schedule key launches or negotiations during supportive sub-periods or Abhijit Muhurta.", "Build roles around your highest-Shadbala planet so effort compounds naturally."],
+            ["Brief morning sunlight or gratitude practice supports Sun-linked confidence (no fear-based rituals).", "Saturday mentoring or consistent craftsmanship honors Saturn's discipline."],
+            _build_domain_blueprint(
+                chart,
+                scope_label="Full Career Blueprint: Houses 10, 6, 11 & D10",
+                narrow_label="House 10 public visibility index",
+                pillar_defs=[
+                    (10, "Role & Visibility", "Public reputation, leadership, and career direction."),
+                    (6, "Daily Craft & Skill", "Work ethic, execution reliability, and problem-solving edge."),
+                    (11, "Network & Growth", "Allies, career leverage, promotions, and scaling reach."),
+                    (3, "Initiative & Voice", "Communication, courage to ship work, and independent effort."),
+                ],
+                varga_id="D10",
+                varga_focus="career growth",
+                when_low_guide=[
+                    "Pace: Focus on compounding one durable skill rather than chasing quick job titles.",
+                    "System: Document visible wins weekly so your work speaks clearly during reviews.",
+                    "Timing: Push major pivots during supportive Mahadasha/Antardasha windows shown below.",
+                ],
+                playbook_section="excel",
+            ),
         ),
         _house_score(
             2, chart, ["Jupiter", "Venus"], "Wealth & Resources",
-            "Your financial foundation ({sign}) scores {score}/100 ({rating}), reflecting savings habits, family assets, and value creation.",
-            ["Separate steady cash-flow planning from speculative timing during volatile sub-periods.", "Review contracts carefully whenever Mercury is combust or under affliction."],
-            ["Thursday learning, ethical charity, or gratitude practice honors Jupiterian abundance.", "Keep workspaces clean and uncluttered on Fridays for balanced Venus energy."],
+            "Measures your savings foundation only ({sign}) — not total wealth potential. Open for the full blueprint across Houses 2, 5, 9, 11 & D2 Hora.",
+            ["Automate steady monthly savings so compounding works quietly without relying on luck.", "Review contracts and high-risk bets twice during tense or combust Mercury periods."],
+            ["Thursday learning, ethical charity, or gratitude practice honors Jupiterian abundance.", "Keep finances organized and workspaces calm on Fridays for balanced Venus energy."],
+            _build_domain_blueprint(
+                chart,
+                scope_label="Full Wealth Blueprint: Houses 2, 5, 9, 11 & D2 Hora",
+                narrow_label="House 2 savings foundation index",
+                pillar_defs=[
+                    (2, "Savings & Reserves", "Cash retention, family assets, and financial stability."),
+                    (11, "Income & Gains", "Earning velocity, side-income streams, and scalability."),
+                    (5, "Investing & Strategy", "Skill monetization, creative bets, and smart compounding."),
+                    (9, "Opportunity & Luck", "Long-term tailwinds, mentors, and timely doors opening."),
+                ],
+                varga_id="D2",
+                varga_focus="wealth style",
+                when_low_guide=[
+                    "Pace: Prioritize building income skills and automated reserves over speculative risk.",
+                    "System: Split cash into fixed bills, emergency cushion, and long-term index compounding.",
+                    "Timing: Expand major financial commitments inside your upcoming Saturn/Jupiter/Venus window.",
+                ],
+                playbook_section="wealth",
+            ),
         ),
         _house_score(
             7, chart, ["Venus", "Jupiter"], "Love & Partnerships",
-            "Partnership themes ({sign}) score {score}/100 ({rating}), capturing emotional reciprocity, boundaries, and long-term harmony.",
-            ["Focus on clear spoken agreements and listening before reacting during tense transits.", "Cross-check both Ashtakoota cancellations and shared real-world values."],
-            ["Prioritize kindness, arts, and balanced rest on Fridays (Venus principle).", "Note: Never buy gemstones solely out of Dosha fear; consult a qualified practitioner first."],
+            "Reflects partnership style and shared expectations ({sign}). Open for the full blueprint including harmony, home & D9 Navamsa.",
+            ["Practice clear spoken agreements and pause before reacting during tense transits.", "Prioritize real-world empathy and communication over any single compatibility label."],
+            ["Nurture kindness, music/art, and unhurried time together on Fridays (Venus principle).", "Never buy gemstones out of Dosha fear; review cancellations constructively first."],
+            _build_domain_blueprint(
+                chart,
+                scope_label="Full Partnership Blueprint: Houses 7, 2, 5, 11 & D9",
+                narrow_label="House 7 one-on-one index",
+                pillar_defs=[
+                    (7, "One-on-One Bond", "Commitment, fairness, and mirroring in close partnerships."),
+                    (5, "Warmth & Joy", "Playfulness, emotional romance, and shared creativity."),
+                    (2, "Shared Home", "Values, communication tone, and day-to-day family rhythm."),
+                    (11, "Friendship Base", "Mutual respect as friends, shared dreams, and team support."),
+                ],
+                varga_id="D9",
+                varga_focus="partnership depth",
+                when_low_guide=[
+                    "Pace: Choose clarity and patience over urgency — strong bonds grow steadily through honesty.",
+                    "System: Set gentle weekly check-ins so small misunderstandings never pile up.",
+                    "Timing: Key relationship breakthroughs often align with Venus, Jupiter, or 7th-lord periods.",
+                ],
+                playbook_section="remedies",
+            ),
         ),
         _house_score(
             1, chart, ["Sun", "Moon", "Mars"], "Health & Vitality",
-            "Physical vitality & resilience ({sign}) score {score}/100 ({rating}), derived from Lagna lord stamina, Sun/Moon balance, and SAV support.",
-            ["Honor sleep rhythm and sunrise exposure — especially during heavy Saturn transits.", "Treat astrology purely as habit-reflection; always use licensed medical care for health."],
-            ["Gentle morning pranayama or Surya Namaskar supports vitality & clarity.", "Steady hydration and calming evening routines balance Moon/mind themes."],
+            "Traditional reflection on baseline energy & routines ({sign}) — never medical advice. Open for the full resilience blueprint.",
+            ["Protect consistent sleep, hydration, and brief morning daylight — especially during Saturn transits.", "Always rely on qualified healthcare professionals for any physical or mental health concern."],
+            ["Gentle morning breathing (pranayama) or walks support calm vitality.", "Wind down screens before sleep to settle lunar/mind restlessness."],
+            _build_domain_blueprint(
+                chart,
+                scope_label="Full Vitality Blueprint: Houses 1, 6, 8 & 4",
+                narrow_label="House 1 baseline stamina index",
+                pillar_defs=[
+                    (1, "Baseline Stamina", "Physical constitution, self-care drive, and outward vitality."),
+                    (6, "Daily Routines", "Habits, recovery rhythm, movement, and stress management."),
+                    (8, "Deep Resilience", "Ability to bounce back, rest deeply, and adapt through change."),
+                    (4, "Emotional Calm", "Inner peace, restfulness, and nervous-system grounding."),
+                ],
+                varga_id="D30",
+                varga_focus="resilience checks",
+                when_low_guide=[
+                    "Pace: Treat energy as a budgeted battery — protect sleep and recovery days proactively.",
+                    "System: Anchor 3 tiny daily non-negotiables (hydration, daylight walk, fixed bedtime).",
+                    "Timing: Use regular preventive checkups and keep schedules lighter during intense transits.",
+                ],
+                playbook_section="remedies",
+            ),
         ),
         _house_score(
             9, chart, ["Jupiter", "Mercury"], "Learning & Dharma",
-            "Higher learning, ethics, and perspective ({sign}) score {score}/100 ({rating}), showing where curiosity and mentors expand your path.",
-            ["Dedicate structured weekly study blocks during Jupiter or Mercury sub-periods.", "Seek mentors and long-term travel/courses aligned with your 9th house lord."],
-            ["Read wisdom texts, teach what you learn, or honor teachers/elders on Thursdays.", "Keep a simple reflection journal tracking decisions across each Dasha transition."],
+            "Shows how curiosity, mentors, and higher perspective unfold ({sign}). Open for the full blueprint across Houses 9, 4, 5 & D24.",
+            ["Protect focused weekly study blocks during Jupiter or Mercury sub-periods.", "Seek practical mentors, books, or travel that widen your perspective over time."],
+            ["Teach one concept you learned each week or honor teachers/elders on Thursdays.", "Keep a brief journal noticing which habits worked best across each Dasha shift."],
+            _build_domain_blueprint(
+                chart,
+                scope_label="Full Learning Blueprint: Houses 9, 4, 5, 12 & D24",
+                narrow_label="House 9 philosophy & mentorship index",
+                pillar_defs=[
+                    (9, "Mentors & Wisdom", "Big-picture ethics, higher study, and guiding principles."),
+                    (4, "Core Foundations", "Calm environment, deep comprehension, and formal basics."),
+                    (5, "Intellect & Craft", "Creative problem-solving, curiosity, and applied mastery."),
+                    (12, "Contemplation", "Solo deep reading, global exposure, and reflective insight."),
+                ],
+                varga_id="D24",
+                varga_focus="knowledge mastery",
+                when_low_guide=[
+                    "Pace: Learn by building small real projects rather than trying to read everything at once.",
+                    "System: Keep a 2-hour weekly distraction-free study slot tied to one clear topic.",
+                    "Timing: Enrol in deeper courses or mentorships during upcoming Jupiter/Mercury windows.",
+                ],
+                playbook_section="remedies",
+            ),
         ),
     ]
 

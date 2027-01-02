@@ -41,13 +41,25 @@ function progressPct(startIso: string, curIso: string, endIso: string): number {
   return Math.max(0, Math.min(100, Math.round(((c - s) / (e - s)) * 100)));
 }
 
-const ScoreRing: React.FC<{ score: number }> = ({ score }) => {
+const ScoreRing: React.FC<{ score: number; label?: string }> = ({ score, label }) => {
   const r = 24;
   const c = 2 * Math.PI * r;
   const offset = c * (1 - score / 100);
-  const col = score >= 76 ? "var(--emerald)" : score >= 62 ? "var(--gold-bright)" : score >= 48 ? "var(--primary)" : "var(--vermilion)";
+  // Calm non-alarming palette: never use threatening red for low ease indices!
+  const col =
+    score >= 76 ? "var(--emerald)"
+    : score >= 62 ? "var(--gold-bright)"
+    : score >= 48 ? "var(--accent-sky)"
+    : "var(--amber)";
   return (
-    <svg width="60" height="60" viewBox="0 0 60 60" style={{ flexShrink: 0 }}>
+    <svg
+      width="60"
+      height="60"
+      viewBox="0 0 60 60"
+      style={{ flexShrink: 0 }}
+      role="img"
+      aria-label={label ? `${label} ease index ${score}` : `Ease index ${score}`}
+    >
       <circle cx="30" cy="30" r={r} fill="none" stroke="var(--glass-border-outer)" strokeWidth="5" />
       <circle
         cx="30"
@@ -370,18 +382,26 @@ export const OverviewTab: React.FC<Props> = ({
         </div>
       </div>
 
-      {/* 3. Life-Domain Scorecards */}
+      {/* 3. Life-Domain Scorecards + Full Multi-House Blueprints */}
       {known && insights?.life_domains?.length > 0 && (
         <section className="card">
           <div className="card-header">
             <div>
-              <h2 className="card-title">Life-Domain Scorecards</h2>
-              <p className="card-subtitle">Select any area to inspect score factors, everyday habits & traditional Upayas</p>
+              <h2 className="card-title">Life-Domain Blueprints</h2>
+              <p className="card-subtitle">
+                Natural ease index — <strong>not exam grades or fate</strong>. Lower scores simply highlight areas built through steady habits &amp; timing. Select any card for its full multi-house blueprint.
+              </p>
             </div>
           </div>
           <div className="grid-5">
             {insights.life_domains.map((dom: any) => {
               const isOpen = expandedDomain === dom.id;
+              const bp = dom.blueprint;
+              const ratingCol =
+                dom.score >= 76 ? "var(--emerald)"
+                : dom.score >= 62 ? "var(--gold)"
+                : dom.score >= 48 ? "var(--accent-sky)"
+                : "var(--amber)";
               return (
                 <button
                   key={dom.id}
@@ -397,16 +417,26 @@ export const OverviewTab: React.FC<Props> = ({
                   }}
                 >
                   <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <ScoreRing score={dom.score} />
-                    <div style={{ textAlign: "right" }}>
-                      <div className="stat-label">{dom.rating}</div>
-                      <div style={{ fontWeight: 700, fontSize: "0.9375rem" }}>{dom.domain}</div>
-                      <div className="num" style={{ fontSize: "0.75rem", color: "var(--text-faint)" }}>House {dom.house}</div>
+                    <ScoreRing score={dom.score} label={dom.domain} />
+                    <div style={{ textAlign: "right", minWidth: 0 }}>
+                      <div style={{ fontSize: "0.75rem", fontWeight: 700, color: ratingCol }}>{dom.rating}</div>
+                      <div style={{ fontWeight: 700, fontSize: "0.9375rem", color: "var(--text)" }}>{dom.domain}</div>
+                      <div className="num" style={{ fontSize: "0.75rem", color: "var(--text-faint)" }}>
+                        House {dom.house}{dom.sign ? ` · ${dom.sign}` : ""}
+                      </div>
                     </div>
                   </div>
                   <div style={{ fontSize: "0.84rem", color: "var(--text-muted)", lineHeight: 1.5 }}>
                     {readingDepth === "scholar" ? dom.summary_scholar : dom.summary_plain}
                   </div>
+                  {bp && (
+                    <div style={{ marginTop: "auto", paddingTop: 6, borderTop: "1px solid var(--glass-border-outer)", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6, fontSize: "0.75rem" }}>
+                      <span style={{ color: "var(--text-faint)" }}>Full blueprint</span>
+                      <span className="num" style={{ fontWeight: 700, color: bp.full_score >= dom.score + 5 ? "var(--emerald)" : "var(--primary)" }}>
+                        {bp.full_score} · {bp.full_rating}
+                      </span>
+                    </div>
+                  )}
                 </button>
               );
             })}
@@ -416,15 +446,110 @@ export const OverviewTab: React.FC<Props> = ({
             (() => {
               const dom = insights.life_domains.find((d: any) => d.id === expandedDomain);
               if (!dom) return null;
+              const bp = dom.blueprint;
               return (
-                <div style={{ marginTop: 16, padding: 20, borderRadius: 16, background: "var(--glass-bg-soft)", border: "1px solid var(--gold)", animation: "fadeSlide 0.24s var(--spring)" }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8, marginBottom: 12 }}>
-                    <strong style={{ fontSize: "1rem", color: "var(--primary)" }}>{dom.domain} — Breakdown & Actions ({dom.score}/100)</strong>
-                    <span className="num" style={{ fontSize: "0.8125rem", color: "var(--text-muted)" }}>{dom.summary_scholar}</span>
+                <div style={{ marginTop: 16, padding: 22, borderRadius: 16, background: "var(--glass-bg-soft)", border: "1px solid var(--gold)", animation: "fadeSlide 0.24s var(--spring)", display: "flex", flexDirection: "column", gap: 16 }}>
+                  {/* Header: Narrow Single-House Index vs Full Multi-House Blueprint */}
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", flexWrap: "wrap", gap: 14 }}>
+                    <div>
+                      <h3 style={{ fontSize: "1.12rem", color: "var(--primary)", margin: 0 }}>
+                        {dom.domain} — Complete Blueprint
+                      </h3>
+                      <p style={{ margin: "4px 0 0", fontSize: "0.84rem", color: "var(--text-muted)", maxWidth: "70ch" }}>
+                        {bp?.scope_label || `House ${dom.house} breakdown`} · Not a fixed grade — timing and steady habits shift how smoothly it expresses.
+                      </p>
+                    </div>
+                    <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                      <div className="stat-tile" style={{ padding: "7px 12px" }}>
+                        <div style={{ fontSize: "0.75rem", color: "var(--text-faint)" }}>{bp?.narrow_label || `House ${dom.house} index`}</div>
+                        <div className="num" style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--primary)" }}>
+                          {dom.score} · {dom.rating}
+                        </div>
+                      </div>
+                      {bp && (
+                        <div className="stat-tile" style={{ padding: "7px 12px", borderColor: "var(--emerald)" }}>
+                          <div style={{ fontSize: "0.75rem", color: "var(--emerald)" }}>Full multi-house blueprint</div>
+                          <div className="num" style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--primary)" }}>
+                            {bp.full_score} · {bp.full_rating}
+                          </div>
+                        </div>
+                      )}
+                      {dom.potential_score > dom.score && (
+                        <div className="stat-tile" style={{ padding: "7px 12px" }}>
+                          <div style={{ fontSize: "0.75rem", color: "var(--text-faint)" }}>With active Dasha boost</div>
+                          <div className="num" style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--gold)" }}>
+                            up to {dom.potential_score}
+                          </div>
+                        </div>
+                      )}
+                    </div>
                   </div>
+
+                  {/* Honest, Calm Reframe Explaining WHY It Reads This Way */}
+                  {dom.reframe_note && (
+                    <div style={{ padding: "11px 14px", borderRadius: 12, background: "var(--glass-bg)", borderLeft: "3px solid var(--accent-sky)", fontSize: "0.875rem", lineHeight: 1.58, color: "var(--text)" }}>
+                      <strong style={{ color: "var(--primary)" }}>Why it reads this way: </strong>
+                      {dom.reframe_note}
+                    </div>
+                  )}
+
+                  {/* Full Multi-House Pillars */}
+                  {bp?.pillars?.length > 0 && (
+                    <div>
+                      <div className="stat-label" style={{ marginBottom: 8 }}>Supporting Blueprint Houses</div>
+                      <div className="grid-4" style={{ gap: 10 }}>
+                        {bp.pillars.map((pl: any) => (
+                          <div key={pl.house} className="stat-tile" style={{ padding: "11px 13px" }}>
+                            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 6 }}>
+                              <strong style={{ fontSize: "0.86rem", color: "var(--primary)" }}>{pl.label}</strong>
+                              <span className="num" style={{ fontSize: "0.8125rem", fontWeight: 700, color: pl.score >= 76 ? "var(--emerald)" : pl.score >= 62 ? "var(--gold)" : "var(--accent-sky)" }}>
+                                {pl.score}
+                              </span>
+                            </div>
+                            <div className="num" style={{ fontSize: "0.75rem", color: "var(--text-faint)", marginTop: 2 }}>
+                              House {pl.house} · {pl.sign} · {pl.lord} · SAV {pl.sav}
+                            </div>
+                            <div style={{ fontSize: "0.8rem", color: "var(--text-muted)", marginTop: 5, lineHeight: 1.45 }}>
+                              {pl.meaning}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      <div style={{ marginTop: 8, display: "flex", flexWrap: "wrap", gap: 10, justifyContent: "space-between", alignItems: "center", fontSize: "0.8125rem", color: "var(--text-muted)" }}>
+                        <span><strong style={{ color: "var(--emerald)" }}>Key anchor:</strong> {bp.strength_anchor}</span>
+                        <span>{bp.divisional_note}</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Upcoming Timing Window */}
+                  {dom.next_window && (
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, padding: "10px 14px", borderRadius: 12, background: "var(--gold-soft)", border: "1px solid color-mix(in srgb, var(--gold) 24%, transparent)" }}>
+                      <div style={{ fontSize: "0.84rem" }}>
+                        <strong style={{ color: "var(--gold)" }}>{dom.next_window.status} boost window:</strong>{" "}
+                        <strong>{dom.next_window.period}</strong>{" "}
+                        <span className="num" style={{ color: "var(--text-muted)", whiteSpace: "nowrap" }}>
+                          ({dom.next_window.start} → {dom.next_window.end})
+                        </span>{" "}
+                        — activates {dom.next_window.lord} themes in this area.
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-sm no-print"
+                        onClick={() => {
+                          onOrreryDateChange(dom.next_window.start);
+                          onJumpToDashas();
+                        }}
+                      >
+                        View on Timeline <ArrowRight size={12} aria-hidden="true" />
+                      </button>
+                    </div>
+                  )}
+
+                  {/* 3-Column Transparent Math + Growth Blueprint + Optional Practices */}
                   <div className="grid-3">
                     <div>
-                      <div className="stat-label" style={{ marginBottom: 6 }}>Score Factors</div>
+                      <div className="stat-label" style={{ marginBottom: 6 }}>House {dom.house} Formula Breakdown</div>
                       {dom.factors.map((f: any) => (
                         <div key={f.name} style={{ marginBottom: 8, fontSize: "0.84rem" }}>
                           <div style={{ display: "flex", justifyContent: "space-between" }}>
@@ -437,18 +562,29 @@ export const OverviewTab: React.FC<Props> = ({
                           <div style={{ fontSize: "0.78rem", color: "var(--text-faint)" }}>{f.note}</div>
                         </div>
                       ))}
+                      {readingDepth === "scholar" && (
+                        <div className="num" style={{ fontSize: "0.76rem", color: "var(--text-faint)", marginTop: 6 }}>{dom.summary_scholar}</div>
+                      )}
                     </div>
                     <div>
-                      <div className="stat-label" style={{ marginBottom: 6, color: "var(--emerald)" }}>Practical Everyday Actions</div>
-                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.875rem", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6 }}>
-                        {dom.practical_actions.map((a: string, i: number) => <li key={i}>{a}</li>)}
+                      <div className="stat-label" style={{ marginBottom: 6, color: "var(--emerald)" }}>3-Step Growth Blueprint</div>
+                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.86rem", lineHeight: 1.56, display: "flex", flexDirection: "column", gap: 6 }}>
+                        {(bp?.when_low_guide || []).map((g: string, i: number) => <li key={`g-${i}`}>{g}</li>)}
+                        {dom.practical_actions.map((a: string, i: number) => <li key={`a-${i}`}>{a}</li>)}
                       </ul>
                     </div>
-                    <div>
-                      <div className="stat-label" style={{ marginBottom: 6, color: "var(--gold)" }}>Traditional Vedic Upayas</div>
-                      <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.875rem", lineHeight: 1.55, display: "flex", flexDirection: "column", gap: 6 }}>
-                        {dom.vedic_upayas.map((u: string, i: number) => <li key={i}>{u}</li>)}
-                      </ul>
+                    <div style={{ display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 10 }}>
+                      <div>
+                        <div className="stat-label" style={{ marginBottom: 6, color: "var(--gold)" }}>Optional Traditional Practices</div>
+                        <ul style={{ margin: 0, paddingLeft: 18, fontSize: "0.86rem", lineHeight: 1.56, display: "flex", flexDirection: "column", gap: 6 }}>
+                          {dom.vedic_upayas.map((u: string, i: number) => <li key={i}>{u}</li>)}
+                        </ul>
+                      </div>
+                      {bp?.playbook_section && (
+                        <button type="button" className="btn btn-sm btn-primary no-print" style={{ alignSelf: "flex-start" }} onClick={onJumpToPlaybook}>
+                          Open Full Remedies &amp; Playbook <ArrowRight size={13} aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
