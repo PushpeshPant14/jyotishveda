@@ -104,6 +104,8 @@ class MatchRequest(BaseModel):
     partner_a: BirthInput
     partner_b: BirthInput
     mode: str = "romance"  # romance | business | friendship
+    bride_is: str = "b"  # "a" | "b" — traditional directional Koota count
+    reading_depth: str = "balanced"  # plain | balanced | scholar
 
 
 class DailyWeatherRequest(BaseModel):
@@ -204,6 +206,7 @@ class ExportPdfRequest(BaseModel):
     include_references: bool = True
     partner_b: Optional[BirthInput] = None
     synastry_mode: str = Field(default="romance")
+    bride_is: str = Field(default="b")
     target_year: Optional[int] = Field(default=None, ge=1200, le=2400)
     date_iso: Optional[str] = None
     ai_history: Optional[List[Dict[str, Any]]] = None
@@ -270,7 +273,11 @@ def api_match(req: MatchRequest) -> Dict[str, Any]:
     try:
         ca = _run_chart(req.partner_a)
         cb = _run_chart(req.partner_b)
-        return compute_compatibility(ca, cb, label_a=req.partner_a.name, label_b=req.partner_b.name)
+        return compute_compatibility(
+            ca, cb,
+            label_a=req.partner_a.name, label_b=req.partner_b.name,
+            bride_is=req.bride_is if req.bride_is in ("a", "b") else "b",
+        )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -454,10 +461,16 @@ def api_daily_weather(req: DailyWeatherRequest) -> Dict[str, Any]:
 
 @app.post("/api/synastry")
 def api_synastry(req: MatchRequest) -> Dict[str, Any]:
-    """Enhanced 2-Chart Synastry Studio (Romance / Business / Friendship) + Dual-Ring aspect vectors."""
+    """Enhanced 2-Chart Synastry Studio (Romance / Co-Founder / Friendship) + Dual-Ring aspect vectors."""
     ca = _run_chart(req.partner_a)
     cb = _run_chart(req.partner_b)
-    return compute_synastry(ca, cb, label_a=req.partner_a.name, label_b=req.partner_b.name, mode=req.mode)
+    return compute_synastry(
+        ca, cb,
+        label_a=req.partner_a.name, label_b=req.partner_b.name,
+        mode=req.mode,
+        bride_is=req.bride_is if req.bride_is in ("a", "b") else "b",
+        reading_depth=req.reading_depth if req.reading_depth in ("plain", "balanced", "scholar") else "balanced",
+    )
 
 
 @app.get("/api/guided_questions")
@@ -633,10 +646,14 @@ def api_export_pdf(req: ExportPdfRequest, request: Request) -> Response:
             except Exception:
                 varshaphala = None
 
-        if req.module in ("complete", "synastry") and req.partner_b is not None:
+        if req.module in ("complete", "synastry", "milan", "relationship_dossier") and req.partner_b is not None:
             cb = _run_chart(req.partner_b)
             synastry = compute_synastry(
-                chart, cb, label_a=req.birth.name, label_b=req.partner_b.name, mode=req.synastry_mode
+                chart, cb,
+                label_a=req.birth.name, label_b=req.partner_b.name,
+                mode=req.synastry_mode,
+                bride_is=req.bride_is if req.bride_is in ("a", "b") else "b",
+                reading_depth=req.depth,
             )
 
         pdf_bytes = generate_pdf_report(

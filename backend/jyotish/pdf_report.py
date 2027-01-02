@@ -135,7 +135,9 @@ MODULE_TITLES = {
     "yogas": "Yogas & Doshas Report",
     "traditions": "Nadi, Tajika & Lal Kitab",
     "gochara": "Gochara & Transits",
-    "synastry": "Kundali Milan & Synastry",
+    "milan": "Kundali Milan Report",
+    "synastry": "Synastry Overlay Report",
+    "relationship_dossier": "Combined Relationship Dossier",
     "playbook": "Remedies & Life Playbook",
     "readings": "Grounded Readings",
     "ai_conversation": "AI Conversation Export",
@@ -217,7 +219,13 @@ class JyotishPDF(FPDF):
         s = str(text if text is not None else "—")
         if self.base_font == "Helvetica":
             return s.encode("latin-1", "replace").decode("latin-1")
-        return s
+        # Normalize symbols absent in NotoSans-Regular / HarfBuzz Devanagari fallback so arrows never vanish
+        return (
+            s.replace("→", " to ")
+            .replace("↔", " <-> ")
+            .replace("≥", ">=")
+            .replace("≤", "<=")
+        )
 
     def header(self) -> None:
         if self.is_cover or self.page_no() == 1:
@@ -250,7 +258,7 @@ class JyotishPDF(FPDF):
         self.cell(57, 6, self._safe(f"{self.lbl['page']} {self.page_no()} {self.lbl['of']} {{nb}}"), align="R")
 
     def section_heading(self, title: str, subtitle: str = "") -> None:
-        if self.get_y() > 246:
+        if self.get_y() > 232:
             self.add_page()
         self.ln(3)
         self.set_fill_color(*GOLD)
@@ -258,22 +266,21 @@ class JyotishPDF(FPDF):
         self.set_x(18)
         self.set_font(self.base_font, "B", 13)
         self.set_text_color(*NAVY)
-        self.multi_cell(178, 7.5, self._safe(title))
+        self.multi_cell(178, 7.5, self._safe(title), align="L")
         if subtitle:
             self.set_x(18)
             self.set_font(self.base_font, "", 8.3)
             self.set_text_color(*MUTED)
-            self.multi_cell(178, 4.5, self._safe(subtitle))
+            self.multi_cell(178, 4.5, self._safe(subtitle), align="L")
         self.ln(2.5)
 
     def callout(self, heading: str, body: str, accent: tuple[int, int, int] = GOLD, bg: tuple[int, int, int] = CREAM_SOFT) -> None:
-        if self.get_y() > 255:
+        if self.get_y() > 250:
             self.add_page()
         self.set_font(self.base_font, "", 8.5)
         y0 = self.get_y()
         self.set_x(18)
-        # Estimate height cleanly
-        lines = self.multi_cell(172, 4.4, self._safe(body), dry_run=True, output="LINES")
+        lines = self.multi_cell(172, 4.4, self._safe(body), dry_run=True, output="LINES", align="L")
         h = max(12, 6.5 + len(lines) * 4.4 + 3)
         if y0 + h > 276:
             self.add_page()
@@ -287,11 +294,11 @@ class JyotishPDF(FPDF):
         self.set_xy(18.5, y0 + 2.2)
         self.set_font(self.base_font, "B", 8.8)
         self.set_text_color(*NAVY)
-        self.cell(172, 4.8, self._safe(heading))
+        self.cell(172, 4.8, self._safe(heading), align="L")
         self.set_xy(18.5, y0 + 7.2)
         self.set_font(self.base_font, "", 8.4)
         self.set_text_color(*INK)
-        self.multi_cell(172, 4.4, self._safe(body))
+        self.multi_cell(172, 4.4, self._safe(body), align="L")
         self.set_y(y0 + h + 2.8)
 
     def kv_grid(self, pairs: List[tuple[str, str]], cols: int = 3) -> None:
@@ -346,14 +353,14 @@ class JyotishPDF(FPDF):
                 self.add_page()
                 draw_head()
                 self.set_font(self.base_font, "", font_size)
-            # Compute row height safely
+            # Compute row height safely — never clip sentences mid-word!
             max_lines = 1
             for val, w in zip(row, widths):
-                txt = self._safe(val)
-                lines = self.multi_cell(max(6, w - 2), 4.0, txt, dry_run=True, output="LINES")
+                txt = self._safe(val)[:640]
+                lines = self.multi_cell(max(6, w - 2), 3.85, txt, dry_run=True, output="LINES", align="L")
                 if len(lines) > max_lines:
                     max_lines = len(lines)
-            rh = max(5.8, min(22.0, max_lines * 3.9 + 1.8))
+            rh = max(5.6, min(48.0, max_lines * 3.75 + 1.8))
             y0 = self.get_y()
             if y0 + rh > 276:
                 self.add_page()
@@ -372,7 +379,7 @@ class JyotishPDF(FPDF):
             self.set_text_color(*INK)
             for val, w in zip(row, widths):
                 self.set_xy(x + 1, y0 + 0.9)
-                self.multi_cell(max(5, w - 2), 3.85, self._safe(val)[:180], align="L")
+                self.multi_cell(max(5, w - 2), 3.75, self._safe(val)[:640], align="L")
                 x += w
             self.set_y(y0 + rh)
         self.ln(2.5)
@@ -611,8 +618,24 @@ def generate_pdf_report(
     known = bool(meta.get("birth_time_known"))
     lbl = LABELS[lang]
 
-    pdf = JyotishPDF(lang=lang, doc_title=f"{mod_title} — {meta.get('name', 'Chart')}")
     gen_ts = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    doc_header = f"{mod_title} — {meta.get('name', 'Chart')}"
+    if synastry and module in ("milan", "synastry", "relationship_dossier"):
+        doc_header = f"{synastry['labels']['a']} × {synastry['labels']['b']} · {gen_ts[:10]} · {mod_title}"
+    pdf = JyotishPDF(lang=lang, doc_title=doc_header)
+
+    # Standalone Relationship PDFs (Kundali Milan | Synastry Overlay | Combined Dossier) bypass single-chart cover
+    if module in ("milan", "synastry", "relationship_dossier") and synastry:
+        from .relationship_pdf import render_relationship_pdf
+
+        pdf.is_cover = False
+        pdf.add_page()
+        render_relationship_pdf(
+            pdf, synastry, scope=module, chart_style=chart_style,
+            include_charts=include_charts, include_tables=include_tables,
+            draw_vedic_chart=_draw_vedic_chart, gen_ts=gen_ts,
+        )
+        return bytes(pdf.output())
 
     # ── COVER PAGE ──────────────────────────────────────────────────────────
     pdf.add_page()
@@ -1039,15 +1062,13 @@ def generate_pdf_report(
 
     # ── SYNASTRY / KUNDALI MILAN ────────────────────────────────────────────
     if want("synastry") and synastry:
-        pdf.section_heading(lbl["synastry"], f"{synastry['labels']['a']} × {synastry['labels']['b']} — {synastry.get('mode', 'romance').title()} Mode")
-        pdf.callout(
-            f"Ashtakoota Score: {synastry['total_score']} / 36 ({synastry['verdict']})",
-            f"Click: {synastry['summary_cards']['click']}\nPatience: {synastry['summary_cards']['patience']}\nThrive: {synastry['summary_cards']['thrive']}",
-            accent=SAGE if synastry["total_score"] >= 24 else GOLD,
+        from .relationship_pdf import render_relationship_pdf
+
+        render_relationship_pdf(
+            pdf, synastry, scope="complete", chart_style=chart_style,
+            include_charts=include_charts, include_tables=include_tables,
+            draw_vedic_chart=_draw_vedic_chart, gen_ts=gen_ts,
         )
-        k_rows = [[k["koota"], k["a"], k["b"], f"{k['score']}/{k['max']}", k["note"]] for k in synastry["ashtakoota"]]
-        pdf.data_table(["Koota", synastry["labels"]["a"][:16], synastry["labels"]["b"][:16], "Score", "Notes / Cancellation"], k_rows, [28, 30, 30, 20, 74], font_size=7.0)
-        pdf.callout("Limitations", synastry["disclaimer"], accent=AMBER)
 
     # ── REMEDIES & PLAYBOOK ─────────────────────────────────────────────────
     if want("playbook") and known and (chart.get("playbook") or {}).get("available"):

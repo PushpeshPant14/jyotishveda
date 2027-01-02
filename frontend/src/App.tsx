@@ -207,7 +207,7 @@ export function App() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const [pdfModal, setPdfModal] = useState<{ open: boolean; moduleId: string }>({ open: false, moduleId: "complete" });
-  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: "romance" | "business" | "friendship" }>({
+  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: "romance" | "business" | "friendship"; brideIs: "a" | "b" }>({
     birth: {
       ...DEFAULT_BIRTH,
       name: "Partner B",
@@ -218,6 +218,7 @@ export function App() {
       minute: 15,
     },
     mode: "romance",
+    brideIs: "b",
   });
   const [synastryResult, setSynastryResult] = useState<any>(null);
   const [aiHistory, setAiHistory] = useState<AiMessage[]>([]);
@@ -932,10 +933,20 @@ export function App() {
                         <SynastryTab
                           birth={birth}
                           savedProfiles={savedProfiles}
+                          readingDepth={readingDepth}
                           initialView={tab === "milan" ? "milan" : "synastry"}
                           onSwitchView={(v) => selectTab(v)}
                           partnerB={partnerBState.birth}
-                          onPartnerBChange={(b, mode) => setPartnerBState({ birth: b, mode })}
+                          brideIs={partnerBState.brideIs}
+                          onPartnerBChange={(b, mode, brideIs) => setPartnerBState({ birth: b, mode, brideIs: brideIs ?? partnerBState.brideIs })}
+                          onSwapPartners={() => {
+                            const oldA = birth;
+                            const oldB = partnerBState.birth;
+                            const flippedBride = partnerBState.brideIs === "a" ? "b" : "a";
+                            setBirth(oldB);
+                            setPartnerBState((prev) => ({ ...prev, birth: oldA, brideIs: flippedBride }));
+                            calculate(oldB);
+                          }}
                           result={synastryResult}
                           onResultChange={setSynastryResult}
                           onExportPdf={openPdfExport}
@@ -1028,6 +1039,7 @@ export function App() {
             dateIso={orreryDate}
             partnerB={synastryResult ? partnerBState.birth : null}
             synastryMode={partnerBState.mode}
+            brideIs={partnerBState.brideIs}
             aiHistory={aiHistory}
             onToast={pushToast}
           />

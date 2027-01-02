@@ -549,3 +549,123 @@ def test_security_headers_and_rate_limiter():
         assert "Retry-After" in blocked.headers
     finally:
         rate_limiter.reset()
+
+
+def test_relationship_manglik_reconciliation_papa_and_directional_swap():
+    """Verify Manglik/Bhanga reconciliation, exact Papa Samyam sums & directional bride_is swap."""
+    a = _sample_delhi_chart(name="Pushpesh", year=2004, month=1, day=14, hour=7, minute=30)
+    b = _sample_delhi_chart(name="Nishtha", year=2005, month=12, day=28, hour=13, minute=20)
+    m_b = compute_compatibility(a, b, "Pushpesh", "Nishtha", bride_is="b")
+    m_a = compute_compatibility(a, b, "Pushpesh", "Nishtha", bride_is="a")
+
+    ds = m_b["dosha_summary"]
+    ma, mb = ds["manglik_refs_a"], ds["manglik_refs_b"]
+    # Never claim "one chart" when both have uncancelled active refs
+    if ma["effective_active"] and mb["effective_active"]:
+        assert ds["kuja_mutual_cancelled"] is True
+        assert "Both" in ds["kuja_balance"]
+    assert all(isinstance(r["passed"], bool) and r["rule"] for r in ma["bhanga_rules"])
+    assert all(isinstance(r["passed"], bool) and r["rule"] for r in mb["bhanga_rules"])
+
+    # Verify exact Papa Samyam weight math
+    for ref in (ma, mb):
+        assert sum(r["lagna_weight"] for r in ref["papa_rows"]) == pytest.approx(ref["papa_samyam_lagna"], abs=1e-6)
+        assert sum(r["moon_weight"] for r in ref["papa_rows"]) == pytest.approx(ref["papa_samyam_moon"], abs=1e-6)
+        assert sum(r["venus_weight"] for r in ref["papa_rows"]) == pytest.approx(ref["papa_samyam_venus"], abs=1e-6)
+        assert round(ref["papa_samyam_lagna"] + ref["papa_samyam_moon"], 2) == ref["papa_samyam"]
+        assert round(ref["papa_samyam"] + ref["papa_samyam_venus"], 2) == ref["papa_samyam_all3"]
+
+    # Directional Bride/Groom role recorded & Vashya rule_diff_note when score == 1.0
+    assert m_b["directional_roles"]["bride_is"] == "b"
+    assert m_a["directional_roles"]["bride_is"] == "a"
+    assert m_b["essential_poruthams_matched"] >= 0
+    assert sum(1 for d in m_b["dashakoota"] if d["essential"]) == 5
+    yoni = next(k for k in m_b["ashtakoota"] if k["koota"] == "Yoni")
+    assert "Yoni" in yoni["a"] and "(M)" not in yoni["a"] and "(F)" not in yoni["a"]
+    vashya = next(k for k in m_b["ashtakoota"] if k["koota"] == "Vashya")
+    if vashya["score"] == 1.0:
+        assert vashya.get("rule_diff_note")
+
+
+def test_relationship_overlays_aspects_yogas_mutual_impact_and_lenses():
+    import re
+    from jyotish.relationship_engine import _overlay_copy
+    from jyotish.synastry_qa import compute_synastry
+
+    # Sun & Mercury in House 9 must NEVER produce identical copy
+    _, sun_h9 = _overlay_copy("Sun", 9, "A", "B", "balanced", "romance")
+    _, mer_h9 = _overlay_copy("Mercury", 9, "A", "B", "balanced", "romance")
+    assert sun_h9 != mer_h9
+
+    a = _sample_delhi_chart(name="A", year=2004, month=1, day=14, hour=7, minute=30)
+    b = _sample_delhi_chart(name="B", year=2005, month=12, day=28, hour=13, minute=20)
+    rom = compute_synastry(a, b, "A", "B", mode="romance", reading_depth="balanced")
+    biz = compute_synastry(a, b, "A", "B", mode="business", reading_depth="plain")
+    fri = compute_synastry(a, b, "A", "B", mode="friendship", reading_depth="scholar")
+
+    # Exact 2-decimal orbs & never harmonious boilerplate on Square/Opposition
+    for asp in rom["synastry_aspects"]:
+        assert re.match(r"^\d+\.\d{2}°$", asp["orb_str"]), f"Bad orb format: {asp['orb_str']}"
+        if "Square" in asp["aspect"] or "Opposition" in asp["aspect"]:
+            assert asp["nature"] == "tension"
+            assert "Natural ease" not in asp["meaning"]
+            assert "Smooth conversation" not in asp["meaning"]
+
+    assert len(rom["vedic_drishti"]) > 0
+    assert len(rom["mutual_impact"]) == 6
+    assert all(m["a_to_b"] and m["b_to_a"] and m["positive"] and m["watch_out"] for m in rom["mutual_impact"])
+    assert len(rom["relationship_dimensions"]) == 6
+    assert all(len(d["drivers"]) >= 1 for d in rom["relationship_dimensions"])
+    assert rom["dasha_sync"]["available"] and len(rom["dasha_sync"]["timeline_5y"]) == 10
+    assert rom["jaimini_mirror"]["available"] and rom["jaimini_mirror"]["ul_a_2nd"] is not None
+    assert rom["d9_check"]["venus_a_dignity"] and rom["d9_check"]["jupiter_a_dignity"]
+    assert rom["tara_bala"]["a_to_b"]["name"] and len(rom["composite_midpoints"]) == 7
+    assert len(rom["conversation_starters"]) == 5
+    assert all(isinstance(c, dict) and c["source"] for c in rom["conversation_starters"])
+
+    # Non-romance lenses suppress marriage terms (Kuja Dosha, Yoni, D9 Venus)
+    for non_rom in (biz, fri):
+        joined_dims = " ".join(d["label"] + " " + d["note"] for d in non_rom["relationship_dimensions"])
+        joined_sum = " ".join(non_rom["summary_cards"].values())
+        for banned in ("Kuja Dosha", "Yoni", "D9 Venus", "7th house"):
+            assert banned not in joined_dims, f"Found romance term '{banned}' in {non_rom['mode']} dimensions"
+            assert banned not in joined_sum, f"Found romance term '{banned}' in {non_rom['mode']} summary cards"
+
+    # Unknown birth time cleanly disables house/Lagna-dependent relationship blocks
+    unk = _sample_delhi_chart(name="Unk", birth_time_known=False)
+    su = compute_synastry(unk, b, "Unk", "B", mode="romance")
+    assert su["house_overlays"]["b_in_a"] == []
+    assert su["dosha_summary"]["manglik_refs_a"]["from_lagna_house"] is None
+    assert su["d9_check"]["available"] is False
+    assert su["jaimini_mirror"]["available"] is False
+    assert su["dasha_sync"]["available"] is False
+
+
+def test_relationship_pdf_scopes_and_styles():
+    birth_a = {
+        "name": "Pushpesh Pant", "year": 2004, "month": 1, "day": 14,
+        "hour": 7, "minute": 30, "lat": 28.4089, "lon": 77.3178, "tz_name": "Asia/Kolkata",
+    }
+    birth_b = {
+        "name": "Nishtha Mishra", "year": 2005, "month": 12, "day": 28,
+        "hour": 13, "minute": 20, "lat": 28.6139, "lon": 77.2090, "tz_name": "Asia/Kolkata",
+    }
+    for mod, style in [("milan", "north"), ("synastry", "south"), ("relationship_dossier", "east")]:
+        r = client.post("/api/export/pdf", json={
+            "birth": birth_a, "partner_b": birth_b,
+            "module": mod, "chart_style": style, "synastry_mode": "romance",
+            "bride_is": "b", "depth": "balanced",
+        })
+        assert r.status_code == 200, f"{mod} PDF failed: {r.text}"
+        assert r.headers["content-type"] == "application/pdf"
+        assert r.content.startswith(b"%PDF-") and len(r.content) > 15000
+        # Multi-page output check
+        assert r.content.count(b"/Type /Page\n") + r.content.count(b"/Type /Page ") >= 2 or len(r.content) > 30000
+
+    # Unknown birth time relationship dossier PDF must succeed cleanly
+    ru = client.post("/api/export/pdf", json={
+        "birth": {**birth_a, "birth_time_known": False}, "partner_b": birth_b,
+        "module": "relationship_dossier", "chart_style": "north",
+    })
+    assert ru.status_code == 200 and ru.content.startswith(b"%PDF-")
+

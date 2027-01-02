@@ -1,117 +1,202 @@
-"""Enhanced Synastry Studio (Romance / Co-Founder / Friendship) & Guided Chart Q&A Engine."""
+"""Enhanced Synastry Studio (Romance / Co-Founder / Friendship) & Guided Chart Q&A Engine.
+
+All deterministic calculations delegate to `matching.py` and `relationship_engine.py`.
+Zero LLM math; respects Reading Depth (`plain | balanced | scholar`), directional `bride_is`,
+unknown birth time honesty guards, and true non-romance lens adaptation.
+"""
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from typing import Any, Dict, List
 
-from .constants import HOUSE_SIGNIFICATIONS, PLANET_META, SEVEN_PLANETS, SIGN_LORDS, SIGN_NAMES, SIGNS
+from .constants import PLANET_META, SEVEN_PLANETS, SIGN_LORDS, SIGN_NAMES, SIGNS
 from .matching import compute_compatibility
-from .parashari import angular_dist
+from .relationship_engine import (
+    ALL_PLANETS,
+    FOCUS_PLANETS,
+    _build_overlay_list,
+    _composite_midpoints,
+    _compute_degree_aspects,
+    _compute_vedic_drishti_links,
+    _detect_interchart_yogas,
+    _dynamic_conversations,
+    _five_year_dasha_sync,
+    _jaimini_and_d9_deep,
+    _mutual_impact_matrix,
+    _planet_profile_card,
+    _tara_bala_cross_check,
+)
 
 
-HOUSE_OVERLAY_MEANINGS = {
-    1: "Self & Presence — highlights personal chemistry and how naturally you energize each other's confidence.",
-    2: "Values & Money — spotlights shared lifestyle habits, savings attitude, and spoken warmth.",
-    3: "Communication — fuels curiosity, daily chatting, short trips, and playful banter.",
-    4: "Home & Emotional Roots — builds a feeling of belonging, family comfort, and inner safety.",
-    5: "Romance & Creativity — brings joy, affection, shared hobbies, and lighthearted fun.",
-    6: "Daily Habits & Service — calls for clear teamwork around chores, schedules, and practical support.",
-    7: "Partnership Mirror — classic strong magnet for one-on-one commitment and balancing needs.",
-    8: "Depth & Trust — creates intense emotional bond and transformation; thrives on total honesty.",
-    9: "Growth & Beliefs — expands worldview, travel, learning, and mutual mentorship.",
-    10: "Ambition & Reputation — supports public teamwork, career goals, and mutual pride.",
-    11: "Friendship & Dreams — strengthens easy camaraderie, social circles, and shared future plans.",
-    12: "Quiet Connection — encourages private empathy, rest together, and healthy personal space.",
-}
+def _lens_label(mode: str) -> str:
+    return {"romance": "Romance", "business": "Co-Founder", "friendship": "Friendship"}.get(mode, "Romance")
 
 
-def _aspect_meaning(pa: str, pb: str, nature: str) -> str:
-    pair = {pa, pb}
-    if pair == {"Sun", "Moon"}:
-        return "Core identity meets emotional instinct — classic warmth & complementary rhythm." if nature == "harmony" else "Head vs heart timing can differ; validate feelings before solving."
-    if pair == {"Venus", "Mars"}:
-        return "Classic romantic spark and energetic attraction." if nature == "harmony" else "Strong chemistry with occasional sharp pacing — balance passion with patience."
-    if "Venus" in pair and "Jupiter" in pair:
-        return "Generous affection, kindness, and optimism together."
-    if "Mercury" in pair:
-        return "Smooth conversation and shared curiosity." if nature == "harmony" else "Watch talking past each other — paraphrase to confirm understanding."
-    if "Saturn" in pair:
-        return "Steady loyalty, durability, and shared responsibility." if nature == "harmony" else "Growth edge around control, deadlines, or emotional vulnerability — keep kindness first."
-    if "Moon" in pair and "Jupiter" in pair:
-        return "Emotional safety, forgiveness, and supportive encouragement."
-    if "Moon" in pair and "Venus" in pair:
-        return "Gentle tenderness, harmony, and domestic comfort."
-    if pair == {"Mars", "Mars"} or "Mars" in pair and "Sun" in pair:
-        return "High drive and shared courage." if nature == "harmony" else "Competing wills — agree on clear ownership and cool-down pauses."
-    return "Natural ease and mutual reinforcement." if nature == "harmony" else "Productive contrast that rewards clear communication."
+def _build_relationship_dimensions(
+    mode: str,
+    koota_map: Dict[str, float],
+    degree_aspects: List[Dict[str, Any]],
+    d9_check: Dict[str, Any],
+    papa_diff: float,
+    tara_bala: Dict[str, Any],
+) -> List[Dict[str, Any]]:
+    """6 calm ease indices (32..96) with transparent score drivers explaining every point."""
+    clamp = lambda v: int(round(max(32, min(96, v))))
 
+    def _aspect_drivers(target_set: set[str]) -> tuple[int, List[Dict[str, Any]]]:
+        hits = [a for a in degree_aspects if {a["planet_a"], a["planet_b"]} & target_set]
+        h = [a for a in hits if a["nature"] == "harmony"]
+        t = [a for a in hits if a["nature"] == "tension"]
+        delta = max(-14, min(18, len(h) * 4 - len(t) * 2))
+        drivers: List[Dict[str, Any]] = []
+        for a in h[:2]:
+            drivers.append({"label": f"{a['planet_a']}–{a['planet_b']} {a['aspect'].split()[0]} ({a['orb_str']})", "impact": "+4", "polarity": "positive"})
+        for a in t[:2]:
+            drivers.append({"label": f"{a['planet_a']}–{a['planet_b']} {a['aspect'].split()[0]} ({a['orb_str']})", "impact": "-2", "polarity": "challenge"})
+        return delta, drivers
 
-def _overlay_list(source_chart: Dict[str, Any], target_chart: Dict[str, Any], src_name: str, tgt_name: str) -> List[Dict[str, Any]]:
-    if not target_chart.get("houses"):
-        return []
-    asc_s = target_chart["houses"]["ascendant"]["sign_id"]
-    out: List[Dict[str, Any]] = []
-    for p in ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"]:
-        pd = source_chart["planets"][p]
-        h_in_target = ((pd["sign_id"] - asc_s) % 12) + 1
-        out.append({
-            "planet": p,
-            "sign": pd["sign"],
-            "house": h_in_target,
-            "theme": HOUSE_SIGNIFICATIONS[h_in_target - 1]["theme"],
-            "meaning": f"{src_name}'s {p} lands in {tgt_name}'s House {h_in_target}: {HOUSE_OVERLAY_MEANINGS[h_in_target]}",
-        })
-    return out
+    d_moon, drv_moon = _aspect_drivers({"Moon"})
+    d_merc, drv_merc = _aspect_drivers({"Mercury"})
+    d_chem, drv_chem = _aspect_drivers({"Venus", "Mars"} if mode == "romance" else {"Mars", "Mercury", "Jupiter"})
+    d_val, drv_val = _aspect_drivers({"Jupiter", "Sun"})
+    d_conf, drv_conf = _aspect_drivers({"Saturn", "Mars"})
+    d_prac, drv_prac = _aspect_drivers({"Saturn", "Moon"} if mode == "romance" else {"Saturn", "Mercury"})
 
+    if mode == "romance":
+        return [
+            {
+                "id": "emotional",
+                "label": "Emotional Safety",
+                "score": clamp(48 + (koota_map["Tara"] / 3) * 18 + (koota_map["Bhakoot"] / 7) * 16 + d_moon),
+                "note": "Moon-to-Moon axis, Tara rhythm & empathy links.",
+                "drivers": [
+                    {"label": f"Tara rhythm ({koota_map['Tara']}/3)", "impact": f"+{round((koota_map['Tara'] / 3) * 18)}", "polarity": "positive" if koota_map["Tara"] >= 1.5 else "challenge"},
+                    {"label": f"Bhakoot lunar axis ({koota_map['Bhakoot']}/7)", "impact": f"+{round((koota_map['Bhakoot'] / 7) * 16)}", "polarity": "positive" if koota_map["Bhakoot"] >= 7 else "challenge"},
+                    *drv_moon,
+                ],
+            },
+            {
+                "id": "communication",
+                "label": "Communication & Rapport",
+                "score": clamp(46 + (koota_map["Graha Maitri"] / 5) * 26 + d_merc),
+                "note": "Graha Maitri Moon-lord friendship & Mercury aspect flow.",
+                "drivers": [
+                    {"label": f"Graha Maitri ({koota_map['Graha Maitri']}/5)", "impact": f"+{round((koota_map['Graha Maitri'] / 5) * 26)}", "polarity": "positive" if koota_map["Graha Maitri"] >= 3 else "challenge"},
+                    *drv_merc,
+                ],
+            },
+            {
+                "id": "chemistry",
+                "label": "Chemistry & Warmth",
+                "score": clamp(45 + (koota_map["Yoni"] / 4) * 22 + (koota_map["Vashya"] / 2) * 12 + d_chem),
+                "note": "Symbolic Yoni comfort, Vashya balance & Venus/Mars links.",
+                "drivers": [
+                    {"label": f"Yoni archetype ({koota_map['Yoni']}/4)", "impact": f"+{round((koota_map['Yoni'] / 4) * 22)}", "polarity": "positive" if koota_map["Yoni"] >= 2 else "challenge"},
+                    {"label": f"Vashya adaptability ({koota_map['Vashya']}/2)", "impact": f"+{round((koota_map['Vashya'] / 2) * 12)}", "polarity": "positive" if koota_map["Vashya"] >= 1 else "challenge"},
+                    *drv_chem,
+                ],
+            },
+            {
+                "id": "values",
+                "label": "Shared Values & Vision",
+                "score": clamp(50 + koota_map["Varna"] * 12 + (10 if d9_check.get("jupiter_harmony") else 0) + d_val),
+                "note": "Jupiter alignment, long-term principles & Varna.",
+                "drivers": [
+                    {"label": f"Varna orientation ({koota_map['Varna']}/1)", "impact": f"+{round(koota_map['Varna'] * 12)}", "polarity": "positive" if koota_map["Varna"] >= 1 else "neutral"},
+                    {"label": "D9 Jupiter harmony" if d9_check.get("jupiter_harmony") else "D9 Jupiter contrast", "impact": "+10" if d9_check.get("jupiter_harmony") else "+0", "polarity": "positive" if d9_check.get("jupiter_harmony") else "neutral"},
+                    *drv_val,
+                ],
+            },
+            {
+                "id": "conflict",
+                "label": "Conflict Repair & Patience",
+                "score": clamp(48 + (koota_map["Gana"] / 6) * 22 + (10 if papa_diff <= 1.5 else 0) + d_conf),
+                "note": "Gana temperament, Papa Samyam balance & Saturn/Mars pacing.",
+                "drivers": [
+                    {"label": f"Gana temperament ({koota_map['Gana']}/6)", "impact": f"+{round((koota_map['Gana'] / 6) * 22)}", "polarity": "positive" if koota_map["Gana"] >= 5 else "challenge"},
+                    {"label": f"Papa Samyam diff ({papa_diff})", "impact": "+10" if papa_diff <= 1.5 else "+0", "polarity": "positive" if papa_diff <= 1.5 else "challenge"},
+                    *drv_conf,
+                ],
+            },
+            {
+                "id": "practical",
+                "label": "Home & Daily Teamwork",
+                "score": clamp(50 + (koota_map["Bhakoot"] / 7) * 16 + (10 if d9_check.get("venus_mars_harmony") else 0) + d_prac),
+                "note": "Household rhythm, Saturn reliability & D9 depth.",
+                "drivers": [
+                    {"label": f"Bhakoot rhythm ({koota_map['Bhakoot']}/7)", "impact": f"+{round((koota_map['Bhakoot'] / 7) * 16)}", "polarity": "positive" if koota_map["Bhakoot"] >= 7 else "challenge"},
+                    {"label": "D9 Venus/Mars harmony" if d9_check.get("venus_mars_harmony") else "D9 requires active balance", "impact": "+10" if d9_check.get("venus_mars_harmony") else "+0", "polarity": "positive" if d9_check.get("venus_mars_harmony") else "neutral"},
+                    *drv_prac,
+                ],
+            },
+        ]
 
-def _jaimini_partner_mirror(chart_a: Dict[str, Any], chart_b: Dict[str, Any], label_a: str, label_b: str) -> Dict[str, Any]:
-    if not (chart_a.get("jaimini") and chart_b.get("jaimini") and chart_a.get("houses") and chart_b.get("houses")):
-        return {"available": False}
-    dk_a = next((k for k in chart_a["jaimini"]["karakas_7"] if k["code"] == "DK"), None)
-    dk_b = next((k for k in chart_b["jaimini"]["karakas_7"] if k["code"] == "DK"), None)
-    ul_a = next((p for p in chart_a["jaimini"]["arudha_padas"] if p["code"] == "UL"), None)
-    ul_b = next((p for p in chart_b["jaimini"]["arudha_padas"] if p["code"] == "UL"), None)
-    note_a = (
-        f"{label_a}'s Darakaraka ({dk_a['planet']} in {dk_a['sign']}) mirrors {label_b}'s "
-        + ("Moon/Rising sign!" if dk_a["sign"] in (chart_b["planets"]["Moon"]["sign"], chart_b["houses"]["ascendant"]["sign"]) else "complementary growth style.")
-    ) if dk_a else ""
-    note_b = (
-        f"{label_b}'s Darakaraka ({dk_b['planet']} in {dk_b['sign']}) mirrors {label_a}'s "
-        + ("Moon/Rising sign!" if dk_b["sign"] in (chart_a["planets"]["Moon"]["sign"], chart_a["houses"]["ascendant"]["sign"]) else "complementary growth style.")
-    ) if dk_b else ""
-    return {
-        "available": True,
-        "dk_a": dk_a, "dk_b": dk_b,
-        "ul_a": ul_a["arudha_sign"] if ul_a else None,
-        "ul_b": ul_b["arudha_sign"] if ul_b else None,
-        "ul_axis_note": (
-            f"Upapada Lagna (UL): {ul_a['arudha_sign']} × {ul_b['arudha_sign']}"
-            if ul_a and ul_b else ""
-        ),
-        "notes": [n for n in (note_a, note_b) if n],
-    }
-
-
-def _dasha_sync_summary(chart_a: Dict[str, Any], chart_b: Dict[str, Any], label_a: str, label_b: str) -> Dict[str, Any]:
-    va = ((chart_a.get("dashas") or {}).get("vimshottari") or {}).get("active")
-    vb = ((chart_b.get("dashas") or {}).get("vimshottari") or {}).get("active")
-    if not va or not vb:
-        return {"available": False}
-    expansion = {"Jupiter", "Venus", "Moon", "Mercury"}
-    phase_of = lambda lord: "Expansion / Connection" if lord in expansion else "Building / Focus" if lord in {"Saturn", "Sun", "Mars"} else "Change / Exploration"
-    pa, pb = phase_of(va["antardasha"]), phase_of(vb["antardasha"])
-    sync_note = (
-        f"Both {label_a} and {label_b} are in similar life-tempo seasons ({pa}) — easy to align priorities."
-        if pa == pb
-        else f"{label_a} is in a {pa} season while {label_b} is in a {pb} season — respect differing bandwidth and celebrate complementary strengths."
-    )
-    return {
-        "available": True,
-        "a": {"md": va["mahadasha"], "ad": va["antardasha"], "pd": va["pratyantardasha"], "ad_end": va["ad_end"], "season": pa},
-        "b": {"md": vb["mahadasha"], "ad": vb["antardasha"], "pd": vb["pratyantardasha"], "ad_end": vb["ad_end"], "season": pb},
-        "sync_note": sync_note,
-    }
+    # Non-romance modes: suppress romance/marriage jargon (Yoni, Kuja, D9 Venus/7th house!)
+    tb_pts = (12 if tara_bala["a_to_b"]["supportive"] else 0) + (12 if tara_bala["b_to_a"]["supportive"] else 0)
+    is_biz = mode == "business"
+    return [
+        {
+            "id": "communication",
+            "label": "Strategic Dialogue" if is_biz else "Conversation & Ease",
+            "score": clamp(48 + (koota_map["Graha Maitri"] / 5) * 26 + d_merc),
+            "note": "Moon-lord rapport & Mercury decision flow.",
+            "drivers": [
+                {"label": f"Lunar ruler rapport ({koota_map['Graha Maitri']}/5)", "impact": f"+{round((koota_map['Graha Maitri'] / 5) * 26)}", "polarity": "positive" if koota_map["Graha Maitri"] >= 3 else "challenge"},
+                *drv_merc,
+            ],
+        },
+        {
+            "id": "execution",
+            "label": "Execution & Reliability" if is_biz else "Consistency & Follow-Through",
+            "score": clamp(50 + (koota_map["Gana"] / 6) * 20 + (10 if papa_diff <= 1.5 else 0) + d_prac),
+            "note": "Saturn accountability, pacing alignment & temperament balance.",
+            "drivers": [
+                {"label": f"Temperament match ({koota_map['Gana']}/6)", "impact": f"+{round((koota_map['Gana'] / 6) * 20)}", "polarity": "positive" if koota_map["Gana"] >= 5 else "challenge"},
+                {"label": f"Intensity balance (diff {papa_diff})", "impact": "+10" if papa_diff <= 1.5 else "+0", "polarity": "positive" if papa_diff <= 1.5 else "challenge"},
+                *drv_prac,
+            ],
+        },
+        {
+            "id": "momentum",
+            "label": "Creative Energy & Pace" if is_biz else "Shared Fun & Vitality",
+            "score": clamp(48 + tb_pts + d_chem),
+            "note": "Bidirectional lunar cycle support & Mars/Jupiter/Mercury links.",
+            "drivers": [
+                {"label": f"Tara-Bala rhythm (A→B {tara_bala['a_to_b']['name']} / B→A {tara_bala['b_to_a']['name']})", "impact": f"+{tb_pts}", "polarity": "positive" if tb_pts >= 12 else "challenge"},
+                *drv_chem,
+            ],
+        },
+        {
+            "id": "values",
+            "label": "Shared Mission & Ethics" if is_biz else "Shared Values & Outlook",
+            "score": clamp(52 + koota_map["Varna"] * 12 + d_val),
+            "note": "Jupiter/Sun alignment across ethics, vision, and long-term direction.",
+            "drivers": [
+                {"label": f"Value orientation ({koota_map['Varna']}/1)", "impact": f"+{round(koota_map['Varna'] * 12)}", "polarity": "positive" if koota_map["Varna"] >= 1 else "neutral"},
+                *drv_val,
+            ],
+        },
+        {
+            "id": "conflict",
+            "label": "Governance & Conflict Repair" if is_biz else "Boundary Respect & Patience",
+            "score": clamp(48 + (koota_map["Gana"] / 6) * 22 + d_conf),
+            "note": "How differences in speed, ego, and authority resolve under pressure.",
+            "drivers": [
+                {"label": f"Temperament stability ({koota_map['Gana']}/6)", "impact": f"+{round((koota_map['Gana'] / 6) * 22)}", "polarity": "positive" if koota_map["Gana"] >= 5 else "challenge"},
+                *drv_conf,
+            ],
+        },
+        {
+            "id": "emotional",
+            "label": "Psychological Safety & Trust" if is_biz else "Emotional Trust & Loyalty",
+            "score": clamp(50 + (koota_map["Bhakoot"] / 7) * 16 + d_moon),
+            "note": "Moon-to-Moon rapport supporting candor and mutual dependability.",
+            "drivers": [
+                {"label": f"Moon-sign axis ({koota_map['Bhakoot']}/7)", "impact": f"+{round((koota_map['Bhakoot'] / 7) * 16)}", "polarity": "positive" if koota_map["Bhakoot"] >= 7 else "challenge"},
+                *drv_moon,
+            ],
+        },
+    ]
 
 
 def compute_synastry(
@@ -120,140 +205,132 @@ def compute_synastry(
     label_a: str = "Person A",
     label_b: str = "Person B",
     mode: str = "romance",
+    bride_is: str = "b",
+    reading_depth: str = "balanced",
 ) -> Dict[str, Any]:
-    """Compute Ashtakoota + Dashakoota + D9 + House Overlays + 6 Relationship Dimensions + Jaimini + Dasha Sync."""
-    base = compute_compatibility(chart_a, chart_b, label_a=label_a, label_b=label_b)
+    """Compute complete Ashtakoota + Dashakoota + Mutual Impact + Cross-Chart Yogas + Dual Aspects + Dasha Sync."""
+    clean_mode = mode if mode in ("romance", "business", "friendship") else "romance"
+    clean_depth = reading_depth if reading_depth in ("plain", "balanced", "scholar") else "balanced"
 
-    # Cross-chart Synastry Aspects (Person A planets vs Person B planets!)
-    focus_planets = ["Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn"]
-    syn_aspects: List[Dict[str, Any]] = []
-    harmony_count = 0
-    friction_count = 0
-    for pa in focus_planets:
-        la = chart_a["planets"][pa]["longitude"]
-        for pb in focus_planets:
-            lb = chart_b["planets"][pb]["longitude"]
-            sep = angular_dist(la, lb)
-            if sep <= 7.0:
-                kind, nature = "Conjunction", "harmony" if {pa, pb} - {"Mars", "Saturn"} else "tension"
-            elif abs(sep - 120.0) <= 7.0:
-                kind, nature = "Trine (120°)", "harmony"
-            elif abs(sep - 60.0) <= 6.0:
-                kind, nature = "Sextile (60°)", "harmony"
-            elif abs(sep - 90.0) <= 6.0:
-                kind, nature = "Square (90°)", "tension"
-            elif abs(sep - 180.0) <= 7.0:
-                kind, nature = "Opposition (180°)", "tension"
-            else:
-                continue
-            if nature == "harmony":
-                harmony_count += 1
-            else:
-                friction_count += 1
-            syn_aspects.append({
-                "planet_a": pa, "lon_a": round(la, 2),
-                "planet_b": pb, "lon_b": round(lb, 2),
-                "aspect": kind, "orb": round(min(abs(sep - a) for a in (0, 60, 90, 120, 180)), 2),
-                "nature": nature,
-                "meaning": _aspect_meaning(pa, pb, nature),
-            })
-    syn_aspects.sort(key=lambda x: x["orb"])
-
-    # D9 Navamsa cross-check (Venus, Mars, Jupiter, 7th lord if birth times known)
-    d9_check: Dict[str, Any] = {"available": False}
-    if chart_a.get("vargas") and chart_b.get("vargas") and chart_a.get("houses") and chart_b.get("houses"):
-        da = chart_a["vargas"]["vargas"]["D9"]["placements"]
-        db = chart_b["vargas"]["vargas"]["D9"]["placements"]
-        elem_match = lambda p1, p2: SIGNS[da[p1]["sign_id"]]["element"] == SIGNS[db[p2]["sign_id"]]["element"]
-        l7_a = SIGN_LORDS[(chart_a["houses"]["ascendant"]["sign_id"] + 6) % 12]
-        l7_b = SIGN_LORDS[(chart_b["houses"]["ascendant"]["sign_id"] + 6) % 12]
-        d9_check = {
-            "available": True,
-            "venus_a": da["Venus"]["sign"], "venus_b": db["Venus"]["sign"],
-            "venus_mars_harmony": elem_match("Venus", "Mars") or elem_match("Mars", "Venus") or elem_match("Venus", "Venus"),
-            "jupiter_harmony": elem_match("Jupiter", "Jupiter") or ((da["Jupiter"]["sign_id"] - db["Jupiter"]["sign_id"]) % 12 in (0, 4, 6, 8)),
-            "seventh_lords": f"{l7_a} ({da[l7_a]['sign']} in D9) × {l7_b} ({db[l7_b]['sign']} in D9)",
-            "d9_asc_pair": f"{da['Ascendant']['sign']} × {db['Ascendant']['sign']}",
-        }
-
-    # 6 Practical Relationship Dimensions (0..100 calm ease indices)
+    base = compute_compatibility(chart_a, chart_b, label_a=label_a, label_b=label_b, bride_is=bride_is)
     koota_map = {k["koota"]: k["score"] for k in base["ashtakoota"]}
-    def _dim_bonus(target_set: set[str]) -> int:
-        h = sum(1 for a in syn_aspects if {a["planet_a"], a["planet_b"]} & target_set and a["nature"] == "harmony")
-        t = sum(1 for a in syn_aspects if {a["planet_a"], a["planet_b"]} & target_set and a["nature"] == "tension")
-        return max(-14, min(18, h * 4 - t * 2))
-    clamp = lambda v: int(round(max(32, min(96, v))))
-    relationship_dimensions = [
-        {"id": "emotional", "label": "Emotional Safety", "score": clamp(48 + (koota_map["Tara"] / 3) * 18 + (koota_map["Bhakoot"] / 7) * 16 + _dim_bonus({"Moon"})), "note": "Moon-to-Moon axis, Tara rhythm & empathy links."},
-        {"id": "communication", "label": "Communication & Friendship", "score": clamp(46 + (koota_map["Graha Maitri"] / 5) * 26 + _dim_bonus({"Mercury"})), "note": "Graha Maitri lunar rulers & Mercury aspect flow."},
-        {"id": "chemistry", "label": "Chemistry & Warmth", "score": clamp(45 + (koota_map["Yoni"] / 4) * 22 + (koota_map["Vashya"] / 2) * 12 + _dim_bonus({"Venus", "Mars"})), "note": "Yoni comfort, Vashya magnetism & Venus/Mars links."},
-        {"id": "values", "label": "Shared Values & Vision", "score": clamp(50 + koota_map["Varna"] * 12 + (10 if d9_check.get("jupiter_harmony") else 0) + _dim_bonus({"Jupiter", "Sun"})), "note": "Jupiter harmony, long-term principles & Varna."},
-        {"id": "conflict", "label": "Conflict Repair & Patience", "score": clamp(48 + (koota_map["Gana"] / 6) * 22 + (10 if base["dosha_summary"]["papa_samyam_diff"] <= 1.5 else 0) + _dim_bonus({"Saturn", "Mars"})), "note": "Gana reaction style, Kuja/Papa balance & Saturn pacing."},
-        {"id": "practical", "label": "Home & Daily Teamwork", "score": clamp(50 + (koota_map["Bhakoot"] / 7) * 16 + (10 if d9_check.get("venus_mars_harmony") else 0) + _dim_bonus({"Saturn", "Moon"})), "note": "Household rhythm, Saturn reliability & D9 depth."},
-    ]
+    papa_diff = float(base["dosha_summary"]["papa_samyam_diff"])
 
-    # Mode-specific Plain-English Bento Cards + Conversation Starters
+    degree_aspects, harmony_count, friction_count = _compute_degree_aspects(chart_a, chart_b)
+    vedic_drishti = _compute_vedic_drishti_links(chart_a, chart_b)
+    d9_check, jaimini_mirror = _jaimini_and_d9_deep(chart_a, chart_b, label_a, label_b)
+
+    overlays_b_in_a = _build_overlay_list(chart_b, chart_a, label_b, label_a, clean_depth, clean_mode)
+    overlays_a_in_b = _build_overlay_list(chart_a, chart_b, label_a, label_b, clean_depth, clean_mode)
+
+    interchart_yogas = _detect_interchart_yogas(chart_a, chart_b, label_a, label_b, degree_aspects, koota_map, clean_mode)
+    mutual_impact = _mutual_impact_matrix(
+        chart_a, chart_b, label_a, label_b,
+        overlays_b_in_a, overlays_a_in_b,
+        degree_aspects, koota_map, d9_check, papa_diff, clean_mode,
+    )
+    tara_bala = _tara_bala_cross_check(chart_a, chart_b)
+    composite_midpoints = _composite_midpoints(chart_a, chart_b)
+    dasha_sync = _five_year_dasha_sync(chart_a, chart_b, label_a, label_b)
+    relationship_dimensions = _build_relationship_dimensions(clean_mode, koota_map, degree_aspects, d9_check, papa_diff, tara_bala)
+    conversation_starters = _dynamic_conversations(degree_aspects, base["ashtakoota"], clean_mode)
+
+    # Mature, dignified editorial copy — strictly balanced between strengths & real friction
     strong_kootas = [k["koota"] for k in base["ashtakoota"] if k["score"] / k["max"] >= 0.7]
     weak_kootas = [k["koota"] for k in base["ashtakoota"] if k["score"] / k["max"] <= 0.25]
+    pos_yogas = [y["name"] for y in interchart_yogas if y["polarity"] == "Positive"]
+    chal_yogas = [y["name"] for y in interchart_yogas if y["polarity"] == "Challenging"]
 
-    if mode == "business":
-        click = f"Complementary execution & trust markers across {', '.join(strong_kootas[:3]) or 'Graha Maitri'}. {harmony_count} harmonious inter-chart links support momentum."
-        patience = f"Watch decision-style friction on {', '.join(weak_kootas[:2]) or 'control & pacing'}. {friction_count} square/opposition links require explicit role boundaries."
-        thrive = "Put equity, KPIs, and exit rules in writing early. Leverage Mercury/Saturn strengths for operations while assigning Jupiter/Sun roles to vision & partnerships."
-        prompts = [
-            "How do we split final call authority when we disagree on speed vs. safety?",
-            "What financial runway and risk ceiling makes both of us sleep comfortably?",
-            "Which tasks drain each of us fastest, and how do we cover them cleanly?",
-            "What does a healthy quarterly check-in look like before tension builds?",
-            "If priorities change in 2 years, what fair exit or pivot terms protect our friendship?",
-        ]
-    elif mode == "friendship":
-        click = f"Natural warmth and shared wavelength highlighted by {', '.join(strong_kootas[:3]) or 'Tara & Maitri'} ({harmony_count} supportive planetary links)."
-        patience = f"Occasional misunderstandings can surface around {', '.join(weak_kootas[:2]) or 'communication tempo'} — give each other breathing room."
-        thrive = "Balance lighthearted shared adventures with honest check-ins whenever emotions flare."
-        prompts = [
-            "How do each of us prefer to be supported on a rough day — advice, humor, or quiet listening?",
-            "When schedules get busy, what low-pressure ritual keeps us connected?",
-            "Are we comfortable giving gentle honest feedback directly?",
-            "What shared project, trip, or learning goal would energize both of us?",
-            "What personal boundaries help our friendship stay drama-free long term?",
-        ]
+    if clean_mode == "business":
+        click = (
+            f"{harmony_count} supportive inter-chart links"
+            + (f" including {', '.join(pos_yogas[:2])}" if pos_yogas else "")
+            + f", anchored by complementary temperament markers ({', '.join(strong_kootas[:2]) or 'balanced lunar lords'})."
+        )
+        patience = (
+            f"{friction_count} square/opposition aspects create decision-style tension"
+            + (f" ({', '.join(chal_yogas[:2])})" if chal_yogas else "")
+            + ". Define clear authority and risk ceilings upfront rather than leaving ownership implicit."
+        )
+        thrive = (
+            "Document equity vesting, decision tie-breakers, and exit protocols early. "
+            "Pair analytical/structural strengths (Mercury/Saturn) with strategic/expansion roles (Jupiter/Sun)."
+        )
+    elif clean_mode == "friendship":
+        click = (
+            f"{harmony_count} supportive planetary links"
+            + (f" ({', '.join(pos_yogas[:2])})" if pos_yogas else "")
+            + " reinforce natural camaraderie, perspective sharing, and trust over time."
+        )
+        patience = (
+            f"{friction_count} friction aspects"
+            + (f" (notably {', '.join(chal_yogas[:2])})" if chal_yogas else "")
+            + " point to differing communication speeds or emotional bandwidth under pressure."
+        )
+        thrive = (
+            "Maintain straightforward check-ins, respect personal recovery time when workloads spike, "
+            "and avoid assuming identical reactions to stress."
+        )
     else:
-        click = f"Strong lunar resonance in {', '.join(strong_kootas[:3]) or 'Graha Maitri & Tara'} with {harmony_count} harmonious cross-chart aspects supporting mutual affection."
-        patience = f"Give extra tenderness around {', '.join(weak_kootas[:2]) or 'daily routines'}. " + (base["dosha_summary"]["kuja_balance"])
-        thrive = "Prioritize weekly uninterrupted listening time, respect different emotional speeds, and rely on cancellations & D9 depth rather than a single Koota score."
-        prompts = [
-            "When stressed, do you need space to recharge or reassurance right away?",
-            "How do we balance saving for future security with enjoying the present?",
-            "What family traditions or expectations feel non-negotiable vs. flexible?",
-            "What small daily gesture makes you feel genuinely seen and appreciated?",
-            "What cool-down rule helps us pause respectfully before saying something sharp?",
-        ]
+        click = (
+            f"Lunar harmony stands out in {', '.join(strong_kootas[:3]) or 'Graha Maitri & Tara'}, paired with "
+            f"{harmony_count} supportive cross-chart aspects"
+            + (f" and {', '.join(pos_yogas[:2])}." if pos_yogas else ".")
+        )
+        patience = (
+            (f"Review friction in {', '.join(weak_kootas[:2])} alongside " if weak_kootas else "")
+            + f"{friction_count} tense aspects"
+            + (f" ({', '.join(chal_yogas[:2])})" if chal_yogas else "")
+            + f". {base['dosha_summary']['kuja_balance']}"
+        )
+        thrive = (
+            "Schedule uninterrupted weekly alignment conversations, honor distinct emotional pacing, "
+            "and weigh cancellations, D9 depth, and real-world communication habits ahead of any single Koota score."
+        )
+
+    has_asc_a = bool(chart_a.get("houses") and chart_a.get("meta", {}).get("birth_time_known", True))
+    has_asc_b = bool(chart_b.get("houses") and chart_b.get("meta", {}).get("birth_time_known", True))
 
     return {
         **base,
-        "mode": mode,
+        "mode": clean_mode,
+        "mode_label": _lens_label(clean_mode),
+        "reading_depth": clean_depth,
+        "profiles": {
+            "a": _planet_profile_card(chart_a, label_a),
+            "b": _planet_profile_card(chart_b, label_b),
+        },
         "d9_check": d9_check,
         "relationship_dimensions": relationship_dimensions,
         "house_overlays": {
-            "b_in_a": _overlay_list(chart_b, chart_a, label_b, label_a),
-            "a_in_b": _overlay_list(chart_a, chart_b, label_a, label_b),
+            "b_in_a": overlays_b_in_a,
+            "a_in_b": overlays_a_in_b,
         },
-        "jaimini_mirror": _jaimini_partner_mirror(chart_a, chart_b, label_a, label_b),
-        "dasha_sync": _dasha_sync_summary(chart_a, chart_b, label_a, label_b),
-        "synastry_aspects": syn_aspects[:24],
+        "interchart_yogas": interchart_yogas,
+        "mutual_impact": mutual_impact,
+        "tara_bala": tara_bala,
+        "composite_midpoints": composite_midpoints,
+        "jaimini_mirror": jaimini_mirror,
+        "dasha_sync": dasha_sync,
+        "synastry_aspects": degree_aspects,
+        "vedic_drishti": vedic_drishti,
         "aspect_counts": {"harmony": harmony_count, "tension": friction_count},
         "overlay_planets": {
-            "a": {p: {"lon": chart_a["planets"][p]["longitude"], "sign": chart_a["planets"][p]["sign"]} for p in focus_planets + ["Rahu", "Ketu"]},
-            "b": {p: {"lon": chart_b["planets"][p]["longitude"], "sign": chart_b["planets"][p]["sign"]} for p in focus_planets + ["Rahu", "Ketu"]},
-            "asc_a": chart_a["houses"]["ascendant"]["sign_id"] if chart_a.get("houses") else 0,
+            "a": {p: {"lon": chart_a["planets"][p]["longitude"], "sign": chart_a["planets"][p]["sign"], "dms": chart_a["planets"][p]["dms"]} for p in ALL_PLANETS},
+            "b": {p: {"lon": chart_b["planets"][p]["longitude"], "sign": chart_b["planets"][p]["sign"], "dms": chart_b["planets"][p]["dms"]} for p in ALL_PLANETS},
+            "asc_a": chart_a["houses"]["ascendant"]["sign_id"] if has_asc_a else 0,
+            "asc_a_lon": chart_a["houses"]["ascendant"]["longitude"] if has_asc_a else None,
+            "asc_b_lon": chart_b["houses"]["ascendant"]["longitude"] if has_asc_b else None,
+            "asc_a_known": has_asc_a,
+            "asc_b_known": has_asc_b,
+            "personal_planets": FOCUS_PLANETS,
         },
         "summary_cards": {
             "click": click,
             "patience": patience,
             "thrive": thrive,
         },
-        "conversation_starters": prompts,
+        "conversation_starters": conversation_starters,
     }
 
 

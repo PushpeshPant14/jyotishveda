@@ -21,7 +21,9 @@ const PDF_MODULES: { id: string; label: string; group: string }[] = [
   { id: "yogas", label: "Yogas & Doshas", group: "Advanced" },
   { id: "traditions", label: "Nadi · Tajika · Lal Kitab", group: "Advanced" },
   { id: "gochara", label: "Prashna & Gochara", group: "Advanced" },
-  { id: "synastry", label: "Kundali Milan & Synastry", group: "Relationships" },
+  { id: "milan", label: "Kundali Milan Report (Uncollapsed)", group: "Relationships" },
+  { id: "synastry", label: "Synastry Overlay Report", group: "Relationships" },
+  { id: "relationship_dossier", label: "Combined Relationship Dossier (Milan + Synastry)", group: "Relationships" },
   { id: "playbook", label: "Remedies & Life Playbook", group: "AI & Learning" },
   { id: "readings", label: "Grounded Classical Readings", group: "AI & Learning" },
   { id: "ai_conversation", label: "AI Conversation Export", group: "AI & Learning" },
@@ -38,6 +40,7 @@ interface Props {
   dateIso?: string;
   partnerB?: BirthInput | null;
   synastryMode?: string;
+  brideIs?: "a" | "b";
   targetYear?: number;
   aiHistory?: { role: string; content: string; model?: string }[];
   onToast?: (text: string, tone?: "ok" | "warn" | "info") => void;
@@ -53,6 +56,7 @@ export const ExportPdfModal: React.FC<Props> = ({
   dateIso,
   partnerB,
   synastryMode = "romance",
+  brideIs = "b",
   targetYear,
   aiHistory,
   onToast,
@@ -122,6 +126,7 @@ export const ExportPdfModal: React.FC<Props> = ({
     date_iso: dateIso,
     partner_b: partnerB || undefined,
     synastry_mode: synastryMode,
+    bride_is: brideIs,
     target_year: targetYear,
     ai_history: aiHistory && aiHistory.length > 0 ? aiHistory : undefined,
   });
@@ -303,9 +308,9 @@ export const ExportPdfModal: React.FC<Props> = ({
                     </div>
                   </div>
 
-                  {moduleId === "synastry" && !partnerB && (
+                  {["milan", "synastry", "relationship_dossier"].includes(moduleId) && !partnerB && (
                     <div className="banner banner-warn" style={{ marginBottom: 0 }}>
-                      Open <strong>Match & Synastry</strong> and select Partner B to include the 36-point Ashtakoota comparison in this PDF.
+                      Open <strong>Kundali Milan</strong> or <strong>Synastry Overlay</strong> and run a comparison with Person B to include both charts in this PDF.
                     </div>
                   )}
 
