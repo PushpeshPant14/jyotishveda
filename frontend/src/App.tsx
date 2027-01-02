@@ -207,7 +207,19 @@ export function App() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const [pdfModal, setPdfModal] = useState<{ open: boolean; moduleId: string }>({ open: false, moduleId: "complete" });
-  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: string } | null>(null);
+  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: "romance" | "business" | "friendship" }>({
+    birth: {
+      ...DEFAULT_BIRTH,
+      name: "Partner B",
+      year: 1992,
+      month: 11,
+      day: 20,
+      hour: 14,
+      minute: 15,
+    },
+    mode: "romance",
+  });
+  const [synastryResult, setSynastryResult] = useState<any>(null);
   const [aiHistory, setAiHistory] = useState<AiMessage[]>([]);
   const [clearConfirm, setClearConfirm] = useState(false);
   const [railTip, setRailTip] = useState<{ label: string; x: number; y: number } | null>(null);
@@ -921,7 +933,11 @@ export function App() {
                           birth={birth}
                           savedProfiles={savedProfiles}
                           initialView={tab === "milan" ? "milan" : "synastry"}
+                          onSwitchView={(v) => selectTab(v)}
+                          partnerB={partnerBState.birth}
                           onPartnerBChange={(b, mode) => setPartnerBState({ birth: b, mode })}
+                          result={synastryResult}
+                          onResultChange={setSynastryResult}
                           onExportPdf={openPdfExport}
                         />
                       )}
@@ -1010,8 +1026,8 @@ export function App() {
             readingDepth={readingDepth}
             chartStyle={chartStyle}
             dateIso={orreryDate}
-            partnerB={partnerBState?.birth || null}
-            synastryMode={partnerBState?.mode || "romance"}
+            partnerB={synastryResult ? partnerBState.birth : null}
+            synastryMode={partnerBState.mode}
             aiHistory={aiHistory}
             onToast={pushToast}
           />

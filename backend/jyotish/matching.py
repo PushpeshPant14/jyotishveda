@@ -149,15 +149,135 @@ def compute_compatibility(chart_a: Dict[str, Any], chart_b: Dict[str, Any], labe
         elif maitri_pts >= 5.0 and bhakoot_pts == 7.0 and gana_pts >= 5.0:
             nadi_cancel = "Mitigated in some texts: strong Maitri, Bhakoot, and Gana"
 
+    def _koota_status(pts: float, max_pts: float, cancelled: str | None = None) -> str:
+        if cancelled:
+            return "Cancelled"
+        ratio = pts / max(1.0, max_pts)
+        if ratio >= 0.75:
+            return "Strong"
+        if ratio >= 0.45:
+            return "Moderate"
+        return "Needs Awareness"
+
     ashtakoota = [
-        {"koota": "Varna", "max": 1, "score": varna_pts, "a": f"{SIGN_NAMES[s_a]}", "b": f"{SIGN_NAMES[s_b]}", "note": "Spiritual & work temperament"},
-        {"koota": "Vashya", "max": 2, "score": vashya_pts, "a": vg_a, "b": vg_b, "note": "Mutual attraction & adaptability"},
-        {"koota": "Tara", "max": 3, "score": tara_pts, "a": na["name"], "b": nb["name"], "note": f"Tara counts: {t_ab} / {t_ba}"},
-        {"koota": "Yoni", "max": 4, "score": yoni_pts, "a": f"{na['yoni']} ({na['yoni_gender']})", "b": f"{nb['yoni']} ({nb['yoni_gender']})", "note": "Instinctive & physical harmony"},
-        {"koota": "Graha Maitri", "max": 5, "score": maitri_pts, "a": la, "b": lb, "note": "Mental wavelength & friendship"},
-        {"koota": "Gana", "max": 6, "score": gana_pts, "a": na["gana"], "b": nb["gana"], "note": gana_cancel or "Emotional temperament"},
-        {"koota": "Bhakoot", "max": 7, "score": bhakoot_pts, "a": SIGN_NAMES[s_a], "b": SIGN_NAMES[s_b], "note": bhakoot_cancel or f"Rashi axis {r_diff}/{((14 - r_diff) % 12) or 12}"},
-        {"koota": "Nadi", "max": 8, "score": nadi_pts, "a": na["nadi"], "b": nb["nadi"], "note": nadi_cancel or "Constitutional / vitality balance"},
+        {
+            "koota": "Varna", "max": 1, "score": varna_pts,
+            "a": f"{SIGN_NAMES[s_a]}", "b": f"{SIGN_NAMES[s_b]}",
+            "note": "Spiritual & work temperament",
+            "pillar": "Values & Growth",
+            "status": _koota_status(varna_pts, 1),
+            "plain_meaning": "Traditional reflection of personal growth pace, humility, and shared values.",
+            "interpretation": (
+                "Both partners naturally respect each other's ambitions and pace."
+                if varna_pts >= 1.0
+                else "Slightly different drives around ambition and duty — value each other's distinct role rather than comparing."
+            ),
+            "action_tip": "Talk openly about long-term goals and what success looks like to each of you.",
+        },
+        {
+            "koota": "Vashya", "max": 2, "score": vashya_pts,
+            "a": vg_a, "b": vg_b,
+            "note": "Mutual attraction & adaptability",
+            "pillar": "Bond & Flow",
+            "status": _koota_status(vashya_pts, 2),
+            "plain_meaning": "Natural magnetism, comfort level, and willingness to adapt in day-to-day choices.",
+            "interpretation": (
+                f"Both share balanced adaptability ({vg_a} × {vg_b}), easing daily compromise."
+                if vashya_pts >= 1.5
+                else f"Complementary styles ({vg_a} × {vg_b}) — give space so neither feels steered."
+            ),
+            "action_tip": "Alternate taking the lead on weekend plans, budgets, and decisions.",
+        },
+        {
+            "koota": "Tara", "max": 3, "score": tara_pts,
+            "a": na["name"], "b": nb["name"],
+            "note": f"Tara counts: {t_ab} / {t_ba}",
+            "pillar": "Emotional & Daily",
+            "status": _koota_status(tara_pts, 3),
+            "plain_meaning": "Checks whether your birth-star rhythms support everyday comfort, calm, and mutual timing.",
+            "interpretation": (
+                f"Both lunar star counts ({t_ab} and {t_ba}) sit in supportive rhythm."
+                if tara_pts >= 3.0
+                else f"One-way supportive rhythm (counts {t_ab} / {t_ba}) — keep communication warm during hectic weeks."
+                if tara_pts >= 1.5
+                else f"Contrasting lunar rhythms (counts {t_ab} / {t_ba}) — deliberate rest and patience smooth friction."
+            ),
+            "action_tip": "Notice when one person feels overloaded and avoid heavy debates late at night.",
+        },
+        {
+            "koota": "Yoni", "max": 4, "score": yoni_pts,
+            "a": f"{na['yoni']} ({na['yoni_gender']})", "b": f"{nb['yoni']} ({nb['yoni_gender']})",
+            "note": "Instinctive & physical harmony",
+            "pillar": "Bond & Vitality",
+            "status": _koota_status(yoni_pts, 4),
+            "plain_meaning": "Traditional animal-symbol check for instinctive comfort, affection, and physical closeness.",
+            "interpretation": (
+                f"Strong natural comfort ({na['yoni']} × {nb['yoni']}) supports warmth and affection."
+                if yoni_pts >= 3
+                else f"Balanced closeness ({na['yoni']} × {nb['yoni']}) that deepens through trust and quality time."
+                if yoni_pts >= 2
+                else f"Different instinctual pacing ({na['yoni']} × {nb['yoni']}) — honesty about needs bridges gaps easily."
+            ),
+            "action_tip": "Share affection preferences clearly instead of expecting the other person to guess.",
+        },
+        {
+            "koota": "Graha Maitri", "max": 5, "score": maitri_pts,
+            "a": la, "b": lb,
+            "note": "Mental wavelength & friendship",
+            "pillar": "Mental & Friendship",
+            "status": _koota_status(maitri_pts, 5),
+            "plain_meaning": "Checks whether your Moon-sign rulers are natural friends — one of the strongest indicators of real friendship.",
+            "interpretation": (
+                f"Moon rulers {la} & {lb} share strong friendship — easy conversation and emotional understanding."
+                if maitri_pts >= 4.0
+                else f"Moon rulers {la} & {lb} are neutral — steady respect builds a calm friendship over time."
+                if maitri_pts >= 3.0
+                else f"Moon rulers {la} & {lb} think differently — treat differences as fresh perspective, not opposition."
+            ),
+            "action_tip": "Protect weekly unhurried conversation with zero phones around.",
+        },
+        {
+            "koota": "Gana", "max": 6, "score": gana_pts,
+            "a": na["gana"], "b": nb["gana"],
+            "note": gana_cancel or "Emotional temperament",
+            "pillar": "Emotional & Daily",
+            "status": _koota_status(gana_pts, 6, gana_cancel),
+            "plain_meaning": "Compares core reaction styles: Deva (gentle/harmonizing), Manushya (balanced/practical), Rakshasa (bold/intense).",
+            "interpretation": gana_cancel or (
+                f"Matching or naturally compatible temperaments ({na['gana']} × {nb['gana']}) keep reactions predictable."
+                if gana_pts >= 5
+                else f"Different emotional tempos ({na['gana']} × {nb['gana']}) — directness vs gentleness takes conscious practice."
+            ),
+            "action_tip": "Agree on a cool-down rule (15-minute pause) whenever discussions feel sharp.",
+        },
+        {
+            "koota": "Bhakoot", "max": 7, "score": bhakoot_pts,
+            "a": SIGN_NAMES[s_a], "b": SIGN_NAMES[s_b],
+            "note": bhakoot_cancel or f"Rashi axis {r_diff}/{((14 - r_diff) % 12) or 12}",
+            "pillar": "Emotional & Daily",
+            "status": _koota_status(bhakoot_pts, 7, bhakoot_cancel),
+            "plain_meaning": "Compares the house distance between your Moon signs — traditionally linked to emotional flow and shared household rhythm.",
+            "interpretation": bhakoot_cancel or (
+                f"{SIGN_NAMES[s_a]} × {SIGN_NAMES[s_b]} form a supportive lunar axis ({r_diff}/{((14 - r_diff) % 12) or 12}) for long-term harmony."
+                if bhakoot_pts == 7.0
+                else f"Lunar axis {r_diff}/{((14 - r_diff) % 12) or 12} suggests contrasting emotional priorities; structure helps."
+            ),
+            "action_tip": "Align early on household routines, savings expectations, and family boundaries.",
+        },
+        {
+            "koota": "Nadi", "max": 8, "score": nadi_pts,
+            "a": na["nadi"], "b": nb["nadi"],
+            "note": nadi_cancel or "Constitutional / vitality balance",
+            "pillar": "Bond & Vitality",
+            "status": _koota_status(nadi_pts, 8, nadi_cancel),
+            "plain_meaning": "Traditional energy/temperament balance check (Adi/Madhya/Antya). Modern couples should read this as cultural symbolism — not medical advice.",
+            "interpretation": nadi_cancel or (
+                f"Different Nadis ({na['nadi']} × {nb['nadi']}) — classically favored for complementary energy."
+                if nadi_pts == 8.0
+                else f"Same Nadi ({na['nadi']}). Classical texts often soften this via sign/lord/D9 checks; it is NOT a scientific health verdict."
+            ),
+            "action_tip": "Focus on real-world lifestyle habits and standard medical guidance if planning a family.",
+        },
     ]
     total_score = sum(k["score"] for k in ashtakoota)
 
@@ -178,7 +298,45 @@ def compute_compatibility(chart_a: Dict[str, Any], chart_b: Dict[str, Any], labe
         {"name": "Vedha (Affliction Check)", "match": not is_vedha, "detail": "Vedha obstruction present" if is_vedha else "No Vedha obstruction"},
     ]
 
-    # Kuja / Manglik Dosha balance
+    # Kuja / Manglik Dosha balance from Lagna, Moon AND Venus + Papa Samyam intensity index
+    kuja_houses = {1, 2, 4, 7, 8, 12}
+    def _manglik_refs(ch: Dict[str, Any]) -> Dict[str, Any]:
+        mars_s = ch["planets"]["Mars"]["sign_id"]
+        moon_s = ch["planets"]["Moon"]["sign_id"]
+        ven_s = ch["planets"]["Venus"]["sign_id"]
+        from_moon = ((mars_s - moon_s) % 12) + 1
+        from_venus = ((mars_s - ven_s) % 12) + 1
+        from_lagna = ch["planets"]["Mars"].get("house") if ch.get("houses") else None
+        # Simplified Papa Samyam: weighted malefics (Mars/Saturn/Rahu/Ketu/Sun) in sensitive houses 1,2,4,7,8,12 from Moon & Lagna
+        weights = {"Mars": 1.0, "Saturn": 1.0, "Rahu": 0.75, "Ketu": 0.75, "Sun": 0.5}
+        papa = 0.0
+        for p, w in weights.items():
+            ps = ch["planets"][p]["sign_id"]
+            if (((ps - moon_s) % 12) + 1) in kuja_houses:
+                papa += w
+            if ch.get("houses") and ch["planets"][p].get("house") in kuja_houses:
+                papa += w
+        return {
+            "from_lagna_house": from_lagna,
+            "from_lagna_active": bool(from_lagna in kuja_houses) if from_lagna is not None else None,
+            "from_moon_house": from_moon,
+            "from_moon_active": from_moon in kuja_houses,
+            "from_venus_house": from_venus,
+            "from_venus_active": from_venus in kuja_houses,
+            "papa_samyam": round(papa, 2),
+        }
+
+    m_refs_a = _manglik_refs(chart_a)
+    m_refs_b = _manglik_refs(chart_b)
+    papa_diff = round(abs(m_refs_a["papa_samyam"] - m_refs_b["papa_samyam"]), 2)
+    papa_balance = (
+        "Very balanced classical intensity between both charts."
+        if papa_diff <= 1.5
+        else "Moderate difference — clear boundaries and conflict-repair habits help balance styles."
+        if papa_diff <= 3.0
+        else "Noticeable intensity contrast — prioritize patience, cool-downs, and mutual empathy."
+    )
+
     kuja_a = next((d for d in (chart_a.get("yogas") or {}).get("doshas", []) if "Kuja" in d["name"]), None)
     kuja_b = next((d for d in (chart_b.get("yogas") or {}).get("doshas", []) if "Kuja" in d["name"]), None)
     active_ka = bool(kuja_a and not kuja_a["is_cancelled"])
@@ -209,9 +367,18 @@ def compute_compatibility(chart_a: Dict[str, Any], chart_b: Dict[str, Any], labe
             "nadi_cancellation": nadi_cancel,
             "bhakoot_dosha": bhakoot_pts == 0.0,
             "bhakoot_cancellation": bhakoot_cancel,
+            "gana_cancellation": gana_cancel,
             "kuja_a": kuja_a["severity"] if kuja_a else "None",
             "kuja_b": kuja_b["severity"] if kuja_b else "None",
+            "kuja_a_cancellations": (kuja_a or {}).get("cancellations", []),
+            "kuja_b_cancellations": (kuja_b or {}).get("cancellations", []),
             "kuja_balance": kuja_status,
+            "manglik_refs_a": m_refs_a,
+            "manglik_refs_b": m_refs_b,
+            "papa_samyam_diff": papa_diff,
+            "papa_samyam_note": papa_balance,
+            "same_rajju": same_rajju,
+            "vedha_present": is_vedha,
         },
         "disclaimer": "Compatibility scores reflect traditional Ashtakoota/Dashakoota lunar rules and should be viewed alongside communication, values, and mutual respect — never as a deterministic judgment.",
     }

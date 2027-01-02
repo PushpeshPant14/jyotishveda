@@ -9,6 +9,7 @@ interface Props {
   minWidth?: number;
   matchAnchorWidth?: boolean;
   className?: string;
+  zIndex?: number;
   children: React.ReactNode;
 }
 
@@ -21,6 +22,7 @@ export const PortalMenu: React.FC<Props> = ({
   minWidth = 240,
   matchAnchorWidth = false,
   className = "glass-dropdown-portal",
+  zIndex = 2450,
   children,
 }) => {
   const [style, setStyle] = useState<React.CSSProperties>({ visibility: "hidden" });
@@ -48,10 +50,10 @@ export const PortalMenu: React.FC<Props> = ({
         ? { bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(340, spaceAbove) }
         : { top: r.bottom + 6, maxHeight: Math.min(340, Math.max(140, spaceBelow)) }),
       overflowY: "auto",
-      zIndex: 2050,
+      zIndex,
       visibility: "visible",
     });
-  }, [anchorRef, align, minWidth, matchAnchorWidth]);
+  }, [anchorRef, align, minWidth, matchAnchorWidth, zIndex]);
 
   useLayoutEffect(() => {
     if (!open) return;
