@@ -228,16 +228,43 @@ def _evaluate_chart_manglik(ch: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _resolve_bride_direction(
+    chart_a: Dict[str, Any],
+    chart_b: Dict[str, Any],
+    label_a: str,
+    label_b: str,
+    bride_is: Optional[str],
+) -> tuple[str, bool, str]:
+    """Return (bride_key 'a'|'b', auto_detected, source_note)."""
+    if bride_is in ("a", "b"):
+        return bride_is, False, "Manual directional role selected."
+    ga = (chart_a.get("meta") or {}).get("gender", "unspecified")
+    gb = (chart_b.get("meta") or {}).get("gender", "unspecified")
+    if ga == "female" and gb == "male":
+        return "a", True, f"Auto-detected from Birth Details ({label_a}: Female, {label_b}: Male)."
+    if gb == "female" and ga == "male":
+        return "b", True, f"Auto-detected from Birth Details ({label_b}: Female, {label_a}: Male)."
+    if ga == "female" and gb == "unspecified":
+        return "a", True, f"Auto-detected from {label_a}'s gender (Female)."
+    if gb == "female" and ga == "unspecified":
+        return "b", True, f"Auto-detected from {label_b}'s gender (Female)."
+    if ga == "male" and gb == "unspecified":
+        return "b", True, f"Auto-detected Groom from {label_a}'s gender (Male)."
+    if gb == "male" and ga == "unspecified":
+        return "a", True, f"Auto-detected Groom from {label_b}'s gender (Male)."
+    return "b", False, "Genders unspecified or identical — defaulting Person B → Person A (toggle manually if needed)."
+
+
 def compute_compatibility(
     chart_a: Dict[str, Any],
     chart_b: Dict[str, Any],
     label_a: str = "Partner A",
     label_b: str = "Partner B",
-    bride_is: str = "b",  # "a" or "b" — traditional directional Kootas count from Bride → Groom
+    bride_is: Optional[str] = None,  # "a" | "b" | None/"auto" — derives from genders when clear
 ) -> Dict[str, Any]:
     """Compute directional Ashtakoota (36 Gunas), Dashakoota (10 Poruthams), Manglik/Bhanga & Papa Samyam."""
     # Directional assignment for classical Bride -> Groom counts (Tara, Stree Deergha, Mahendra, Varna, Vashya)
-    bride_key = "a" if bride_is == "a" else "b"
+    bride_key, bride_auto, bride_source_note = _resolve_bride_direction(chart_a, chart_b, label_a, label_b, bride_is)
     groom_key = "b" if bride_key == "a" else "a"
     ch_bride, ch_groom = (chart_a, chart_b) if bride_key == "a" else (chart_b, chart_a)
     lbl_bride, lbl_groom = (label_a, label_b) if bride_key == "a" else (label_b, label_a)
@@ -375,6 +402,19 @@ def compute_compatibility(
                 else f"Neutral-to-friendly Yoni pairing ({na['yoni']} × {nb['yoni']}); closeness grows steadily through trust."
                 if yoni_pts >= 2
                 else f"Contrasting Yoni archetypes ({na['yoni']} × {nb['yoni']}), indicating different pacing around affection and closeness."
+            ),
+            "yoni_gender_note": (
+                (
+                    f"Regional note: {lbl_bride}'s symbolic polarity is {'Male' if ch_bride_n['yoni_gender'] == 'M' else 'Female'} Yoni and "
+                    f"{lbl_groom}'s is {'Male' if ch_groom_n['yoni_gender'] == 'M' else 'Female'} Yoni. "
+                    + (
+                        "Some traditional regional texts consider Female Yoni (Bride) × Male Yoni (Groom) classically complementary."
+                        if ch_bride_n["yoni_gender"] == "F" and ch_groom_n["yoni_gender"] == "M"
+                        else "Standard 0–4 animal-compatibility scoring applies identically regardless of symbolic polarity alignment."
+                    )
+                )
+                if ((ch_bride_n := NAKSHATRAS[n_br]) and (ch_groom_n := NAKSHATRAS[n_gr]))
+                else ""
             ),
             "action_tip": "Communicate affection preferences and personal space needs directly.",
         },
@@ -527,7 +567,9 @@ def compute_compatibility(
             "bride_is": bride_key,
             "bride_label": lbl_bride,
             "groom_label": lbl_groom,
-            "note": f"Directional Kootas (Varna, Tara, Mahendra, Stree Deergha) count from {lbl_bride} (Bride) → {lbl_groom} (Groom).",
+            "auto_detected": bride_auto,
+            "source_note": bride_source_note,
+            "note": f"Directional Kootas (Varna, Tara/Dina, Mahendra, Stree Deergha) count from {lbl_bride} (Bride) → {lbl_groom} (Groom). {bride_source_note}",
         },
         "total_score": round(total_score, 1),
         "max_score": 36,

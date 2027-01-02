@@ -658,6 +658,31 @@ def _jaimini_and_d9_deep(chart_a: Dict[str, Any], chart_b: Dict[str, Any], label
         occ = [p for p in ALL_PLANETS if ch["planets"][p]["sign_id"] == s2]
         return {"sign": SIGN_NAMES[s2], "lord": lord2, "occupants": ", ".join(occ) if occ else "None"}
 
+    def _spouse_karaka_info(ch: Dict[str, Any], label: str) -> Dict[str, str]:
+        g = (ch.get("meta") or {}).get("gender", "unspecified")
+        d9_p = ch["vargas"]["vargas"]["D9"]["placements"]
+        if g == "female":
+            p = "Jupiter"
+            trad = "Stri Jataka (secondary spouse karaka)"
+        elif g == "male":
+            p = "Venus"
+            trad = "Purusha Jataka (secondary spouse karaka)"
+        else:
+            return {
+                "gender": g,
+                "planet": "Jupiter & Venus",
+                "tradition": "Neutral dual-karaka lens",
+                "summary": f"{label}: Both Venus ({d9_p['Venus']['sign']} in D9, {_d9_dignity('Venus', d9_p['Venus']['sign_id'])}) and Jupiter ({d9_p['Jupiter']['sign']} in D9, {_d9_dignity('Jupiter', d9_p['Jupiter']['sign_id'])}) are evaluated equally.",
+            }
+        dig_d9 = _d9_dignity(p, d9_p[p]["sign_id"])
+        pd = ch["planets"][p]
+        return {
+            "gender": g,
+            "planet": p,
+            "tradition": trad,
+            "summary": f"{label} ({g.title()} · {trad}): {p} in D1 {pd['sign']} (H{pd.get('house', '?')}) and D9 {d9_p[p]['sign']} ({dig_d9}).",
+        }
+
     jaimini_mirror = {
         "available": True,
         "dk_a": dk_a,
@@ -666,6 +691,8 @@ def _jaimini_and_d9_deep(chart_a: Dict[str, Any], chart_b: Dict[str, Any], label
         "ul_b": ul_b["arudha_sign"] if ul_b else None,
         "ul_a_2nd": _ul_2nd(ul_a, chart_a),
         "ul_b_2nd": _ul_2nd(ul_b, chart_b),
+        "spouse_karaka_a": _spouse_karaka_info(chart_a, label_a),
+        "spouse_karaka_b": _spouse_karaka_info(chart_b, label_b),
         "ul_axis_note": f"Upapada Lagna (UL): {ul_a['arudha_sign']} × {ul_b['arudha_sign']}" if ul_a and ul_b else "",
         "notes": [n for n in (_dk_synthesis(dk_a, label_a, label_b, chart_b), _dk_synthesis(dk_b, label_b, label_a, chart_a)) if n],
     }
@@ -782,6 +809,7 @@ def _planet_profile_card(ch: Dict[str, Any], label: str) -> Dict[str, Any]:
         })
     return {
         "name": label,
+        "gender": meta.get("gender", "unspecified"),
         "input_local": meta.get("input_local", "—"),
         "birth_time_known": known,
         "location": meta.get("location", "—"),

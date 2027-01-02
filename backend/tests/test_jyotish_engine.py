@@ -669,3 +669,50 @@ def test_relationship_pdf_scopes_and_styles():
     })
     assert ru.status_code == 200 and ru.content.startswith(b"%PDF-")
 
+
+def test_gender_ephemeris_invariance_auto_bride_and_karaka_focus():
+    """Gender must NEVER alter ephemeris math, while auto-setting Bride/Groom & classical Karaka focus."""
+    from jyotish.synastry_qa import answer_guided_question, compute_synastry
+
+    c_u = _sample_delhi_chart(name="A", gender="unspecified")
+    c_m = _sample_delhi_chart(name="A", gender="male")
+    c_f = _sample_delhi_chart(name="A", gender="female")
+
+    # 1. Astronomical calculations MUST stay bit-for-bit identical across genders
+    for p in ("Sun", "Moon", "Mars", "Mercury", "Jupiter", "Venus", "Saturn", "Rahu", "Ketu"):
+        assert c_u["planets"][p]["longitude"] == c_m["planets"][p]["longitude"] == c_f["planets"][p]["longitude"]
+    assert c_u["ashtakavarga"]["sav_total"] == c_m["ashtakavarga"]["sav_total"] == c_f["ashtakavarga"]["sav_total"] == 337
+    assert c_u["houses"]["ascendant"]["longitude"] == c_m["houses"]["ascendant"]["longitude"] == c_f["houses"]["ascendant"]["longitude"]
+
+    # 2. Stri Jataka / Purusha Jataka Karaka focus in grounded readings & Guided Q&A
+    f_headings = " ".join(pt["heading"] for pt in c_f["interpretations"]["sections"][0]["points"])
+    m_headings = " ".join(pt["heading"] for pt in c_m["interpretations"]["sections"][0]["points"])
+    u_headings = " ".join(pt["heading"] for pt in c_u["interpretations"]["sections"][0]["points"])
+    assert "Stri Jataka" in f_headings and "Jupiter" in f_headings
+    assert "Purusha Jataka" in m_headings and "Venus" in m_headings
+    assert "Stri Jataka" not in u_headings and "Purusha Jataka" not in u_headings
+    assert "Stri Jataka" in answer_guided_question(c_f, "relationships")["answer_plain"]
+    assert "Purusha Jataka" in answer_guided_question(c_m, "relationships")["answer_plain"]
+
+    # 3. Auto Bride/Groom detection from Birth Details gender
+    b_f = _sample_delhi_chart(name="Nishtha", year=2005, month=12, day=28, hour=13, minute=20, gender="female")
+    b_m = _sample_delhi_chart(name="Pushpesh", year=2004, month=1, day=14, hour=7, minute=30, gender="male")
+
+    syn_fm = compute_synastry(b_f, b_m, "Nishtha", "Pushpesh", bride_is=None)
+    assert syn_fm["directional_roles"]["bride_is"] == "a"
+    assert syn_fm["directional_roles"]["auto_detected"] is True
+    assert syn_fm["jaimini_mirror"]["spouse_karaka_a"]["planet"] == "Jupiter"
+    assert syn_fm["jaimini_mirror"]["spouse_karaka_b"]["planet"] == "Venus"
+
+    syn_mf = compute_synastry(b_m, b_f, "Pushpesh", "Nishtha", bride_is=None)
+    assert syn_mf["directional_roles"]["bride_is"] == "b"
+    assert syn_mf["directional_roles"]["auto_detected"] is True
+
+    # Manual override always wins over auto-detection
+    syn_ovr = compute_synastry(b_m, b_f, "Pushpesh", "Nishtha", bride_is="a")
+    assert syn_ovr["directional_roles"]["bride_is"] == "a"
+    assert syn_ovr["directional_roles"]["auto_detected"] is False
+    yoni = next(k for k in syn_mf["ashtakoota"] if k["koota"] == "Yoni")
+    assert yoni.get("yoni_gender_note")
+
+

@@ -103,7 +103,10 @@ export const BirthFormBar: React.FC<Props> = ({
         aria-haspopup="dialog"
         title="Edit birth details, city, or Ayanamsa school"
       >
-        <span className="birth-chip-name">{birth.name}</span>
+        <span className="birth-chip-name">
+          {birth.name}
+          {birth.gender === "male" ? " · M" : birth.gender === "female" ? " · F" : ""}
+        </span>
         <span className="meta-sep" aria-hidden="true">·</span>
         <span className="birth-chip-meta num">
           {shortDate}{birth.birth_time_known ? `, ${timeValue}` : " (time unknown)"}
@@ -152,7 +155,7 @@ export const BirthFormBar: React.FC<Props> = ({
                     <div>
                       <h2 style={{ fontSize: "1.2rem", color: "var(--primary)", margin: 0 }}>Birth Details</h2>
                       <div style={{ fontSize: "0.8125rem", color: "var(--text-muted)", marginTop: 2 }}>
-                        Search any birthplace worldwide — coordinates & historical timezone are derived automatically
+                        Search any birthplace worldwide — optional gender auto-sets Bride/Groom direction &amp; Karaka focus (never alters ephemeris math)
                       </div>
                     </div>
                     <div className="toolbar-group">
@@ -208,6 +211,20 @@ export const BirthFormBar: React.FC<Props> = ({
                         tzBadge={tzOffsetHint || birth.tz_name || undefined}
                         onSelect={handleSelectLocation}
                       />
+
+                      <div className="field">
+                        <label htmlFor="birth-gender-select">Gender (Optional)</label>
+                        <select
+                          id="birth-gender-select"
+                          className="select"
+                          value={birth.gender || "unspecified"}
+                          onChange={(e) => onChange({ ...birth, gender: e.target.value as "unspecified" | "male" | "female" })}
+                        >
+                          <option value="unspecified">Prefer not to specify</option>
+                          <option value="male">Male (Groom / Purusha Jataka)</option>
+                          <option value="female">Female (Bride / Stri Jataka)</option>
+                        </select>
+                      </div>
                     </div>
 
                     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>

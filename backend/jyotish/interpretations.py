@@ -54,27 +54,39 @@ def generate_grounded_reading(chart: Dict[str, Any]) -> Dict[str, Any]:
         asc = chart["houses"]["ascendant"]
         asc_lord = asc["sign_lord"]
         al_house = planets[asc_lord].get("house")
+        core_points = [
+            {
+                "heading": f"Ascendant (Lagna): {asc['sign']} ({asc['sign_sanskrit']}) at {asc['dms']}",
+                "citation": f"Lagna in {asc['nakshatra']} Pada {asc['pada']}; Lagna lord {asc_lord} in {planets[asc_lord]['sign']} (House {al_house})",
+                "text": f"{LAGNA_THEMES[asc['sign']]} Your chart ruler {asc_lord} sits in House {al_house} ({HOUSE_SIGNIFICATIONS[al_house - 1]['theme']}), directing life energy toward those domains.",
+            },
+            {
+                "heading": f"Moon Sign (Janma Rashi): {moon['sign']} at {moon['dms']}",
+                "citation": f"Nakshatra: {moon['nakshatra']} Pada {moon['pada']} (Lord: {moon['nakshatra_lord']})",
+                "text": f"Mind and emotional patterns reflect {moon['sign']} ({SIGNS[moon['sign_id']]['element']} / {SIGNS[moon['sign_id']]['modality']}). Birth Nakshatra {moon['nakshatra']} is governed by {moon['nakshatra_lord']}.",
+            },
+            {
+                "heading": f"Sun Sign (Surya Rashi): {sun['sign']} at {sun['dms']}",
+                "citation": f"Sun in {sun['nakshatra']} Pada {sun['pada']}",
+                "text": f"Core vitality and sense of purpose express through {sun['sign']} ({SIGNS[sun['sign_id']]['element']} element).",
+            },
+        ]
+        gender = (chart.get("meta") or {}).get("gender", "unspecified")
+        if gender in ("female", "male"):
+            sp_k = "Jupiter" if gender == "female" else "Venus"
+            alt_k = "Venus" if gender == "female" else "Jupiter"
+            trad_lbl = "Stri Jataka" if gender == "female" else "Purusha Jataka"
+            d9_sp = ((chart.get("vargas") or {}).get("vargas") or {}).get("D9", {}).get("placements", {}).get(sp_k, {}).get("sign", "—")
+            core_points.append({
+                "heading": f"Classical Spouse Karaka Focus ({trad_lbl}): {sp_k}",
+                "citation": f"{sp_k} in {planets[sp_k]['sign']} (H{planets[sp_k].get('house', '?')}) · D9 {d9_sp} · alongside {alt_k} & 7th House",
+                "text": f"Traditional {trad_lbl} commentary gives added weight to {sp_k} as spouse significator alongside the 7th house lord, D9 Navamsa, and {alt_k}. Underlying astronomical placements are identical regardless of gender.",
+            })
         sections.append({
             "id": "identity",
             "title": "Core Blueprint (Lagna, Moon & Sun)",
             "source": "BPHS Ch. 11–12 & Brihat Jataka",
-            "points": [
-                {
-                    "heading": f"Ascendant (Lagna): {asc['sign']} ({asc['sign_sanskrit']}) at {asc['dms']}",
-                    "citation": f"Lagna in {asc['nakshatra']} Pada {asc['pada']}; Lagna lord {asc_lord} in {planets[asc_lord]['sign']} (House {al_house})",
-                    "text": f"{LAGNA_THEMES[asc['sign']]} Your chart ruler {asc_lord} sits in House {al_house} ({HOUSE_SIGNIFICATIONS[al_house - 1]['theme']}), directing life energy toward those domains.",
-                },
-                {
-                    "heading": f"Moon Sign (Janma Rashi): {moon['sign']} at {moon['dms']}",
-                    "citation": f"Nakshatra: {moon['nakshatra']} Pada {moon['pada']} (Lord: {moon['nakshatra_lord']})",
-                    "text": f"Mind and emotional patterns reflect {moon['sign']} ({SIGNS[moon['sign_id']]['element']} / {SIGNS[moon['sign_id']]['modality']}). Birth Nakshatra {moon['nakshatra']} is governed by {moon['nakshatra_lord']}.",
-                },
-                {
-                    "heading": f"Sun Sign (Surya Rashi): {sun['sign']} at {sun['dms']}",
-                    "citation": f"Sun in {sun['nakshatra']} Pada {sun['pada']}",
-                    "text": f"Core vitality and sense of purpose express through {sun['sign']} ({SIGNS[sun['sign_id']]['element']} element).",
-                },
-            ],
+            "points": core_points,
         })
     else:
         sections.append({

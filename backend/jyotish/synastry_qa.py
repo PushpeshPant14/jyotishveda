@@ -205,7 +205,7 @@ def compute_synastry(
     label_a: str = "Person A",
     label_b: str = "Person B",
     mode: str = "romance",
-    bride_is: str = "b",
+    bride_is: str | None = None,
     reading_depth: str = "balanced",
 ) -> Dict[str, Any]:
     """Compute complete Ashtakoota + Dashakoota + Mutual Impact + Cross-Chart Yogas + Dual Aspects + Dasha Sync."""
@@ -432,12 +432,18 @@ def answer_guided_question(chart: Dict[str, Any], question_id: str, transits: Di
         }
 
     if question_id == "relationships":
+        g = (chart.get("meta") or {}).get("gender", "unspecified")
+        sp_p = "Jupiter" if g == "female" else "Venus" if g == "male" else None
+        sp_line = (
+            f" Under traditional {'Stri Jataka' if g == 'female' else 'Purusha Jataka'} focus, {sp_p} in {planets[sp_p]['sign']} (H{planets[sp_p]['house']}) adds extra context alongside {'Venus' if sp_p == 'Jupiter' else 'Jupiter'}."
+            if sp_p else f" Both Venus ({planets['Venus']['sign']} H{planets['Venus']['house']}) and Jupiter ({planets['Jupiter']['sign']} H{planets['Jupiter']['house']}) are evaluated together."
+        )
         return {
             "question": "How do my relationships & marriage look?",
             "headline": f"H7 ({SIGN_NAMES[(asc['sign_id']+6)%12]}) · D9 Asc {d9_asc}",
-            "answer_plain": f"Partnership themes are shaped by 7th lord {l7} in {planets[l7]['sign']} (H{planets[l7]['house']}) and Venus in {planets['Venus']['sign']} (H{planets['Venus']['house']}). Clarity and mutual respect outperform rushing.",
-            "answer_scholar": f"H7 lord {l7} ({states[l7]['dignity']}, {sb[l7]['ratio']}×) · Venus ({states['Venus']['dignity']}) · H7 SAV {sav[(asc['sign_id']+6)%12]} · D9 Asc {d9_asc}.",
-            "basis": [f"H7 lord {l7} in H{planets[l7]['house']}", f"Venus in {planets['Venus']['sign']} H{planets['Venus']['house']}", f"D9 Asc: {d9_asc}"],
+            "answer_plain": f"Partnership themes are shaped by 7th lord {l7} in {planets[l7]['sign']} (H{planets[l7]['house']}).{sp_line} Clarity and mutual respect outperform rushing.",
+            "answer_scholar": f"H7 lord {l7} ({states[l7]['dignity']}, {sb[l7]['ratio']}×) · Venus ({states['Venus']['dignity']}) · Jupiter ({states['Jupiter']['dignity']}) · H7 SAV {sav[(asc['sign_id']+6)%12]} · D9 Asc {d9_asc}" + (f" · Classical Karaka focus: {sp_p}." if sp_p else "."),
+            "basis": [f"H7 lord {l7} in H{planets[l7]['house']}", f"Venus in {planets['Venus']['sign']} H{planets['Venus']['house']}", f"Jupiter in {planets['Jupiter']['sign']} H{planets['Jupiter']['house']}", f"D9 Asc: {d9_asc}"],
         }
 
     if question_id == "hidden_gift":

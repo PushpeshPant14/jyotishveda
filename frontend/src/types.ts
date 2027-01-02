@@ -22,6 +22,7 @@ export interface BirthInput {
   include_node_aspects: boolean;
   dst_fold: number;
   ref_date_iso?: string;
+  gender?: "unspecified" | "male" | "female";
 }
 
 export interface CityItem {

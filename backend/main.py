@@ -98,13 +98,14 @@ class BirthInput(BaseModel):
     dst_fold: int = 0
     ref_date_iso: Optional[str] = None
     elevation_m: Optional[float] = None
+    gender: str = Field(default="unspecified")  # unspecified | male | female
 
 
 class MatchRequest(BaseModel):
     partner_a: BirthInput
     partner_b: BirthInput
     mode: str = "romance"  # romance | business | friendship
-    bride_is: str = "b"  # "a" | "b" — traditional directional Koota count
+    bride_is: Optional[str] = None  # "a" | "b" | "auto" | None (auto-derives from genders when clear)
     reading_depth: str = "balanced"  # plain | balanced | scholar
 
 
@@ -206,7 +207,7 @@ class ExportPdfRequest(BaseModel):
     include_references: bool = True
     partner_b: Optional[BirthInput] = None
     synastry_mode: str = Field(default="romance")
-    bride_is: str = Field(default="b")
+    bride_is: Optional[str] = Field(default=None)
     target_year: Optional[int] = Field(default=None, ge=1200, le=2400)
     date_iso: Optional[str] = None
     ai_history: Optional[List[Dict[str, Any]]] = None
@@ -276,7 +277,7 @@ def api_match(req: MatchRequest) -> Dict[str, Any]:
         return compute_compatibility(
             ca, cb,
             label_a=req.partner_a.name, label_b=req.partner_b.name,
-            bride_is=req.bride_is if req.bride_is in ("a", "b") else "b",
+            bride_is=req.bride_is if req.bride_is in ("a", "b", "auto") else None,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -468,7 +469,7 @@ def api_synastry(req: MatchRequest) -> Dict[str, Any]:
         ca, cb,
         label_a=req.partner_a.name, label_b=req.partner_b.name,
         mode=req.mode,
-        bride_is=req.bride_is if req.bride_is in ("a", "b") else "b",
+        bride_is=req.bride_is if req.bride_is in ("a", "b", "auto") else None,
         reading_depth=req.reading_depth if req.reading_depth in ("plain", "balanced", "scholar") else "balanced",
     )
 
@@ -652,7 +653,7 @@ def api_export_pdf(req: ExportPdfRequest, request: Request) -> Response:
                 chart, cb,
                 label_a=req.birth.name, label_b=req.partner_b.name,
                 mode=req.synastry_mode,
-                bride_is=req.bride_is if req.bride_is in ("a", "b") else "b",
+                bride_is=req.bride_is if req.bride_is in ("a", "b", "auto") else None,
                 reading_depth=req.depth,
             )
 

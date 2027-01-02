@@ -85,8 +85,10 @@ def compute_full_chart(
     dst_fold: int = 0,
     ref_date_iso: Optional[str] = None,
     elevation_m: Optional[float] = None,
+    gender: str = "unspecified",
 ) -> Dict[str, Any]:
     """Compute the complete multi-tradition Ancient Vedic Astrology profile (LRU-cached)."""
+    clean_gender = gender.lower() if isinstance(gender, str) and gender.lower() in ("male", "female") else "unspecified"
     cache_key = (
         year, month, day, hour if birth_time_known else -1, minute if birth_time_known else -1,
         second if birth_time_known else -1, round(lat, 5), round(lon, 5), tz_name or "",
@@ -94,6 +96,7 @@ def compute_full_chart(
         float(dasha_year_days), bool(include_node_aspects), int(dst_fold),
         ref_date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
         round(elevation_m, 1) if elevation_m is not None else None,
+        clean_gender,
     )
     with _CHART_CACHE_LOCK:
         hit = _CHART_CACHE.get(cache_key)
@@ -244,6 +247,7 @@ def compute_full_chart(
             "dasha_year_days": dasha_year_days,
             "dst_fold": dst_fold,
             "elevation_m": elev_m,
+            "gender": clean_gender,
             "engine": audit_telemetry["ephemeris_engine"],
             "warnings": warnings,
         },

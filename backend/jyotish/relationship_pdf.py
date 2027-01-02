@@ -178,7 +178,9 @@ def _dual_profile_cards(pdf: Any, syn: Dict[str, Any]) -> None:
         pdf.set_font(pdf.base_font, "B", 8.5)
         pdf.set_text_color(*WHITE)
         role = "Person A" if idx == 0 else "Person B"
-        pdf.cell(card_w - 6, 4.6, pdf._safe(f"{role}: {prof['name']}")[:42])
+        g_lbl = prof.get("gender", "unspecified").title()
+        g_suffix = f" ({g_lbl})" if g_lbl in ("Male", "Female") else ""
+        pdf.cell(card_w - 6, 4.6, pdf._safe(f"{role}: {prof['name']}{g_suffix}")[:44])
         lines = [
             ("Birth", prof["input_local"] + ("" if prof["birth_time_known"] else " (Time Unknown)")),
             ("Place", f"{prof['location']} ({prof['coords']})"),
@@ -372,6 +374,7 @@ def render_relationship_pdf(
                 f"D9 Asc: {d9c['d9_asc_pair']}  ·  D9 Venus: {d9c['venus_a']} ({d9c.get('venus_a_dignity', '')}) × {d9c['venus_b']} ({d9c.get('venus_b_dignity', '')})\n"
                 f"D9 Jupiter: {d9c.get('jupiter_a', '—')} ({d9c.get('jupiter_a_dignity', '')}) × {d9c.get('jupiter_b', '—')} ({d9c.get('jupiter_b_dignity', '')})  ·  7th Lords: {d9c['seventh_lords']}\n"
                 + (f"{jm.get('ul_axis_note', '')}  ·  2nd from UL: {lbl_a} {ul2_a.get('sign', '—')} ({ul2_a.get('lord', '—')}) / {lbl_b} {ul2_b.get('sign', '—')} ({ul2_b.get('lord', '—')})\n" if jm.get("available") else "")
+                + (f"{jm['spouse_karaka_a']['summary']}\n{jm['spouse_karaka_b']['summary']}\n" if jm.get("spouse_karaka_a") and jm.get("spouse_karaka_b") else "")
                 + ("\n".join(jm.get("notes") or [])),
                 accent=NAVY,
             )

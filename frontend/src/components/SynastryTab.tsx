@@ -39,8 +39,8 @@ interface Props {
   initialView?: "milan" | "synastry";
   onSwitchView?: (view: "milan" | "synastry") => void;
   partnerB: BirthInput;
-  brideIs?: "a" | "b";
-  onPartnerBChange: (b: BirthInput, mode: "romance" | "business" | "friendship", brideIs?: "a" | "b") => void;
+  brideIs?: "auto" | "a" | "b";
+  onPartnerBChange: (b: BirthInput, mode: "romance" | "business" | "friendship", brideIs?: "auto" | "a" | "b") => void;
   onSwapPartners?: () => void;
   result: any;
   onResultChange: (data: any) => void;
@@ -358,7 +358,7 @@ export const SynastryTab: React.FC<Props> = ({
   initialView = "milan",
   onSwitchView,
   partnerB,
-  brideIs = "b",
+  brideIs = "auto",
   onPartnerBChange,
   onSwapPartners,
   result: res,
@@ -403,7 +403,7 @@ export const SynastryTab: React.FC<Props> = ({
     a?: BirthInput;
     b?: BirthInput;
     mode?: "romance" | "business" | "friendship";
-    brideIs?: "a" | "b";
+    brideIs?: "auto" | "a" | "b";
   }) => {
     const pA = opts?.a || birth;
     const pB = opts?.b || partnerB;
@@ -439,7 +439,8 @@ export const SynastryTab: React.FC<Props> = ({
   const handleSwap = () => {
     const oldA = birth;
     const oldB = partnerB;
-    const flippedBride = brideIs === "a" ? "b" : "a";
+    const flippedBride: "auto" | "a" | "b" =
+      brideIs === "auto" ? "auto" : brideIs === "a" ? "b" : "a";
     onSwapPartners?.();
     if (res) {
       compare({ a: oldB, b: oldA, brideIs: flippedBride });
@@ -601,6 +602,24 @@ export const SynastryTab: React.FC<Props> = ({
             tzBadge={tzHintB || partnerB.tz_name || undefined}
             onSelect={selectLocB}
           />
+          <div className="field">
+            <label htmlFor="pb-gender">Person B Gender (Optional)</label>
+            <select
+              id="pb-gender"
+              className="select"
+              value={partnerB.gender || "unspecified"}
+              onChange={(e) => {
+                const nextG = e.target.value as "unspecified" | "male" | "female";
+                const nextB = { ...partnerB, gender: nextG };
+                updatePartnerB(nextB, mode, "auto");
+                if (res) compare({ b: nextB, brideIs: "auto" });
+              }}
+            >
+              <option value="unspecified">Prefer not to specify</option>
+              <option value="male">Male (Groom / Purusha)</option>
+              <option value="female">Female (Bride / Stri)</option>
+            </select>
+          </div>
         </div>
 
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginTop: 12, flexWrap: "wrap" }}>
@@ -619,6 +638,14 @@ export const SynastryTab: React.FC<Props> = ({
 
             {isMilan ? (
               <div className="seg" role="group" aria-label="Traditional directional role">
+                <button
+                  type="button"
+                  className={brideIs === "auto" ? "active" : ""}
+                  onClick={() => { updatePartnerB(partnerB, mode, "auto"); if (res) compare({ brideIs: "auto" }); }}
+                  title="Automatically selects Bride → Groom from Gender fields in Birth Details"
+                >
+                  Auto
+                </button>
                 <button
                   type="button"
                   className={brideIs === "b" ? "active" : ""}
@@ -765,6 +792,9 @@ export const SynastryTab: React.FC<Props> = ({
                           )}
                         </div>
                         <div><strong>Pair evaluation:</strong> {k.interpretation || k.note}</div>
+                        {k.yoni_gender_note && (
+                          <div style={{ fontSize: "0.79rem", color: "var(--text-muted)" }}><strong>Classical polarity note:</strong> {k.yoni_gender_note}</div>
+                        )}
                         {k.rule_diff_note && (
                           <div style={{ fontSize: "0.79rem", color: "var(--gold)" }}><strong>Rule difference:</strong> {k.rule_diff_note}</div>
                         )}
@@ -967,6 +997,12 @@ export const SynastryTab: React.FC<Props> = ({
                       {res.jaimini_mirror.notes.map((n: string, i: number) => (
                         <div key={i} style={{ color: "var(--text-muted)", marginTop: 5, lineHeight: 1.5 }}>{n}</div>
                       ))}
+                      {(res.jaimini_mirror.spouse_karaka_a || res.jaimini_mirror.spouse_karaka_b) && (
+                        <div style={{ marginTop: 7, paddingTop: 7, borderTop: "1px solid var(--glass-border-outer)", fontSize: "0.79rem", color: "var(--text-primary)", display: "flex", flexDirection: "column", gap: 3 }}>
+                          {res.jaimini_mirror.spouse_karaka_a && <div>{res.jaimini_mirror.spouse_karaka_a.summary}</div>}
+                          {res.jaimini_mirror.spouse_karaka_b && <div>{res.jaimini_mirror.spouse_karaka_b.summary}</div>}
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>

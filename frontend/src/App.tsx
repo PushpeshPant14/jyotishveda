@@ -95,6 +95,7 @@ const DEFAULT_BIRTH: BirthInput = {
   include_node_aspects: true,
   dst_fold: 0,
   ref_date_iso: TODAY_ISO,
+  gender: "unspecified",
 };
 
 const NAV_GROUPS = [
@@ -207,10 +208,11 @@ export function App() {
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
   const [pdfModal, setPdfModal] = useState<{ open: boolean; moduleId: string }>({ open: false, moduleId: "complete" });
-  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: "romance" | "business" | "friendship"; brideIs: "a" | "b" }>({
+  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: "romance" | "business" | "friendship"; brideIs: "auto" | "a" | "b" }>({
     birth: {
       ...DEFAULT_BIRTH,
       name: "Partner B",
+      gender: "unspecified",
       year: 1992,
       month: 11,
       day: 20,
@@ -218,7 +220,7 @@ export function App() {
       minute: 15,
     },
     mode: "romance",
-    brideIs: "b",
+    brideIs: "auto",
   });
   const [synastryResult, setSynastryResult] = useState<any>(null);
   const [aiHistory, setAiHistory] = useState<AiMessage[]>([]);
@@ -942,7 +944,10 @@ export function App() {
                           onSwapPartners={() => {
                             const oldA = birth;
                             const oldB = partnerBState.birth;
-                            const flippedBride = partnerBState.brideIs === "a" ? "b" : "a";
+                            const flippedBride: "auto" | "a" | "b" =
+                              partnerBState.brideIs === "auto"
+                                ? "auto"
+                                : partnerBState.brideIs === "a" ? "b" : "a";
                             setBirth(oldB);
                             setPartnerBState((prev) => ({ ...prev, birth: oldA, brideIs: flippedBride }));
                             calculate(oldB);

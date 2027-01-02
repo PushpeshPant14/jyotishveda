@@ -40,7 +40,7 @@ interface Props {
   dateIso?: string;
   partnerB?: BirthInput | null;
   synastryMode?: string;
-  brideIs?: "a" | "b";
+  brideIs?: "auto" | "a" | "b";
   targetYear?: number;
   aiHistory?: { role: string; content: string; model?: string }[];
   onToast?: (text: string, tone?: "ok" | "warn" | "info") => void;
@@ -56,7 +56,7 @@ export const ExportPdfModal: React.FC<Props> = ({
   dateIso,
   partnerB,
   synastryMode = "romance",
-  brideIs = "b",
+  brideIs = "auto",
   targetYear,
   aiHistory,
   onToast,
