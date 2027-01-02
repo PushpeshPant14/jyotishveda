@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Search, X } from "lucide-react";
+import { GLOSSARY_ENTRIES } from "../data/glossary";
 import { type SavedProfile } from "../types";
 
 interface PaletteItem {
@@ -20,16 +21,6 @@ interface Props {
   onLoadProfile: (p: SavedProfile) => void;
   onJumpDate: (iso: string) => void;
 }
-
-const GLOSSARY_QUICK = [
-  ["Lagna", "Rising sign at birth setting all 12 houses"],
-  ["Nakshatra", "27 lunar star mansions (13°20' each)"],
-  ["Vargottama", "Same sign in both D1 and D9 Navamsa"],
-  ["SAV Bindus", "Sarvashtakavarga points summing to 337"],
-  ["Sade Sati", "Saturn's 7.5-year transit across H12/H1/H2 from Moon"],
-  ["Atmakaraka", "Highest-degree planet (Jaimini soul pointer)"],
-  ["Shadbala", "Six-fold classical planetary stamina score"],
-];
 
 export const CommandPalette: React.FC<Props> = ({
   open,
@@ -62,20 +53,26 @@ export const CommandPalette: React.FC<Props> = ({
 
   const items = useMemo<PaletteItem[]>(() => {
     const out: PaletteItem[] = [
-      { id: "t-ov", group: "Views", label: "Overview & Charts", action: () => onNavigateTab("overview") },
-      { id: "t-td", group: "Views", label: "Today & Transits (Cosmic Weather)", action: () => onNavigateTab("today") },
-      { id: "t-pb", group: "Views", label: "Remedies & Life Playbook", action: () => onNavigateTab("playbook") },
-      { id: "t-or", group: "Views", label: "Orrery & Dashas", action: () => onNavigateTab("dashas") },
-      { id: "t-ai", group: "Views", label: "Insights & Ask Your Chart (AI)", action: () => onNavigateTab("readings") },
-      { id: "t-sy", group: "Views", label: "Match & Synastry Studio", action: () => onNavigateTab("matching") },
-      { id: "t-ya", group: "Views", label: "Year Ahead (Varshaphala)", action: () => onNavigateTab("yearahead") },
-      { id: "t-pa", group: "Views", label: "Panchanga & Muhurta Scanner", action: () => onNavigateTab("panchanga") },
-      { id: "t-va", group: "Views", label: "Shodashvarga (D1–D60)", action: () => onNavigateTab("vargas") },
-      { id: "t-st", group: "Views", label: "Shadbala & Ashtakavarga (SAV)", action: () => onNavigateTab("strength") },
-      { id: "t-ja", group: "Views", label: "Jaimini Sutras", action: () => onNavigateTab("jaimini") },
-      { id: "t-kp", group: "Views", label: "KP System (249 Sub-Lords)", action: () => onNavigateTab("kp") },
-      { id: "t-yo", group: "Views", label: "Yogas & Doshas", action: () => onNavigateTab("yogas") },
-      { id: "t-tr", group: "Views", label: "Nadi · Tajika · Lal Kitab", action: () => onNavigateTab("traditions") },
+      { id: "t-ov", group: "My Astrology", label: "Overview & Charts", action: () => onNavigateTab("overview") },
+      { id: "t-bc", group: "My Astrology", label: "Birth Chart (D1 & D9)", action: () => onNavigateTab("birth_chart") },
+      { id: "t-pl", group: "My Astrology", label: "Planetary Positions Table", action: () => onNavigateTab("planets") },
+      { id: "t-nk", group: "My Astrology", label: "Nakshatra & Lunar Profile", action: () => onNavigateTab("nakshatra") },
+      { id: "t-td", group: "Timing", label: "Today & Transits (Cosmic Weather)", action: () => onNavigateTab("today") },
+      { id: "t-or", group: "Timing", label: "Dashas & Cosmic Orrery", action: () => onNavigateTab("dashas") },
+      { id: "t-ya", group: "Timing", label: "Year Ahead (Varshaphala)", action: () => onNavigateTab("yearahead") },
+      { id: "t-pa", group: "Timing", label: "Panchang & Muhurta", action: () => onNavigateTab("panchanga") },
+      { id: "t-va", group: "Advanced", label: "Shodashvarga (D1–D60)", action: () => onNavigateTab("vargas") },
+      { id: "t-st", group: "Advanced", label: "Shadbala & Ashtakavarga (SAV)", action: () => onNavigateTab("strength") },
+      { id: "t-ja", group: "Advanced", label: "Jaimini Sutras", action: () => onNavigateTab("jaimini") },
+      { id: "t-kp", group: "Advanced", label: "KP System (249 Sub-Lords)", action: () => onNavigateTab("kp") },
+      { id: "t-yo", group: "Advanced", label: "Yogas & Doshas", action: () => onNavigateTab("yogas") },
+      { id: "t-tr", group: "Advanced", label: "Nadi · Tajika · Lal Kitab", action: () => onNavigateTab("traditions") },
+      { id: "t-go", group: "Advanced", label: "Prashna & Gochar", action: () => onNavigateTab("gochara") },
+      { id: "t-ml", group: "Relationships", label: "Kundali Milan (36-Point)", action: () => onNavigateTab("milan") },
+      { id: "t-sy", group: "Relationships", label: "Synastry Overlay", action: () => onNavigateTab("synastry") },
+      { id: "t-ai", group: "AI & Learning", label: "AI Astrology Assistant (OpenRouter)", action: () => onNavigateTab("readings") },
+      { id: "t-pb", group: "AI & Learning", label: "Remedies & Life Playbook", action: () => onNavigateTab("playbook") },
+      { id: "t-gl", group: "AI & Learning", label: "Astrology Glossary (EN / हिंदी)", action: () => onNavigateTab("glossary") },
     ];
 
     savedProfiles.forEach((p) => {
@@ -117,13 +114,13 @@ export const CommandPalette: React.FC<Props> = ({
       });
     });
 
-    GLOSSARY_QUICK.forEach(([term, def]) => {
+    GLOSSARY_ENTRIES.forEach((entry) => {
       out.push({
-        id: `gl-${term}`,
-        group: "Sanskrit Glossary",
-        label: term,
-        sub: def,
-        action: () => onNavigateTab("overview"),
+        id: `gl-${entry.term}`,
+        group: "Glossary",
+        label: `${entry.term} (${entry.sanskrit})`,
+        sub: entry.meaning,
+        action: () => onNavigateTab("glossary"),
       });
     });
 

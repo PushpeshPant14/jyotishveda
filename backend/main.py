@@ -3,14 +3,15 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import httpx
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -19,11 +20,14 @@ from jyotish.constants import AYANAMSA_OPTIONS, HOUSE_SYSTEM_OPTIONS, HOUSE_SIGN
 from jyotish.daily_weather import compute_daily_weather
 from jyotish.engine import compute_full_chart
 from jyotish.ephemeris import calc_all_planets, calc_compact_positions, calc_houses, calc_sunrise_sunset, local_to_utc, make_context, resolve_timezone, utc_to_jd
-from jyotish.interpretations import build_grounded_ai_prompt, verify_ai_response_placements
+from jyotish.geocoding import search_locations
 from jyotish.matching import compute_compatibility
 from jyotish.nadi_tajika_lalkitab import compute_varshaphala
+from jyotish.openrouter import list_provider_models, run_grounded_ai, test_provider_connection
 from jyotish.panchanga import compute_panchanga
+from jyotish.pdf_report import MODULE_TITLES, export_csv_bytes, export_json_bytes, generate_pdf_report
 from jyotish.playbook import build_playbook
+from jyotish.security import rate_limiter
 from jyotish.synastry_qa import GUIDED_QUESTIONS, answer_guided_question, compute_synastry
 from jyotish.transits_muhurta import compute_prashna, compute_transits, scan_muhurta
 from jyotish.vargas import _varga_sign
@@ -31,7 +35,7 @@ from jyotish.vargas import _varga_sign
 app = FastAPI(
     title="JyotishVeda API",
     description="Reliable Swiss Ephemeris 3 (DE441) Multi-Tradition Ancient Vedic Astrology Engine",
-    version="1.0.0",
+    version="2.0.0",
 )
 
 _raw_origins = os.getenv("ALLOWED_ORIGINS", "*").strip()
@@ -44,6 +48,32 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def security_headers_middleware(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), microphone=(), camera=()")
+    return response
+
+
+def _check_rate(request: Request, bucket: str, limit: int, window_seconds: int = 60) -> None:
+    ip = request.client.host if request.client else "unknown"
+    allowed, retry = rate_limiter.allow(f"{bucket}:{ip}", limit, window_seconds)
+    if not allowed:
+        raise HTTPException(
+            status_code=429,
+            detail=f"Too many requests for {bucket}. Please wait {retry}s and try again.",
+            headers={"Retry-After": str(retry)},
+        )
+
+
+def _safe_filename(raw: str, ext: str) -> str:
+    cleaned = re.sub(r"[^A-Za-z0-9_-]+", "_", (raw or "jyotishveda").strip()).strip("_")[:60]
+    return f"{cleaned or 'jyotishveda'}.{ext}"
 
 
 class BirthInput(BaseModel):
@@ -135,10 +165,48 @@ class PanchangaRequest(BaseModel):
 
 class AIInterpretRequest(BaseModel):
     birth: BirthInput
-    question: str = Field(min_length=2, max_length=600)
-    provider: str = Field(default="gemini")  # "gemini" | "openai"
+    question: str = Field(min_length=2, max_length=1200)
+    provider: str = Field(default="openrouter")  # "openrouter" | "gemini" | "openai"
     api_key: Optional[str] = None
     model: Optional[str] = None
+    reading_depth: str = Field(default="balanced")
+    history: Optional[List[Dict[str, str]]] = None
+
+
+class AITestRequest(BaseModel):
+    provider: str = Field(default="openrouter")
+    api_key: str = Field(default="")
+    model: Optional[str] = None
+
+
+class ExportPdfRequest(BaseModel):
+    birth: BirthInput
+    module: str = Field(default="complete")
+    depth: str = Field(default="balanced")
+    lang: str = Field(default="en")
+    chart_style: str = Field(default="north")
+    include_charts: bool = True
+    include_tables: bool = True
+    include_technical: bool = True
+    include_explanations: bool = True
+    include_ai: bool = True
+    include_glossary: bool = True
+    include_references: bool = True
+    partner_b: Optional[BirthInput] = None
+    synastry_mode: str = Field(default="romance")
+    target_year: Optional[int] = Field(default=None, ge=1200, le=2400)
+    date_iso: Optional[str] = None
+    ai_history: Optional[List[Dict[str, Any]]] = None
+
+
+class ExportCsvRequest(BaseModel):
+    birth: BirthInput
+    dataset: str = Field(default="planets")  # planets | shadbala | ashtakavarga | dashas | yogas
+
+
+class ExportJsonRequest(BaseModel):
+    birth: BirthInput
+    extras: Optional[Dict[str, Any]] = None
 
 
 def _run_chart(inp: BirthInput) -> Dict[str, Any]:
@@ -159,6 +227,19 @@ def health() -> Dict[str, Any]:
 @app.get("/api/cities")
 def cities(q: str = Query(default="", max_length=80), limit: int = Query(default=20, ge=1, le=50)) -> Dict[str, Any]:
     return {"cities": search_cities(q, limit=limit)}
+
+
+@app.get("/api/geocode")
+def geocode(
+    request: Request,
+    q: str = Query(default="", max_length=120),
+    limit: int = Query(default=10, ge=1, le=20),
+    online: bool = Query(default=True),
+    date_iso: Optional[str] = Query(default=None, max_length=16),
+) -> Dict[str, Any]:
+    """Hybrid offline + cached OpenStreetMap Nominatim location autocomplete."""
+    _check_rate(request, "geocode", limit=40, window_seconds=60)
+    return search_locations(q, limit=limit, online=online, date_iso=date_iso)
 
 
 @app.get("/api/timezone")
@@ -420,58 +501,172 @@ def api_event_context(req: EventContextRequest) -> Dict[str, Any]:
     }
 
 
-@app.post("/api/ai/interpret")
-async def api_ai_interpret(req: AIInterpretRequest) -> Dict[str, Any]:
-    """Optional BYOK grounded Q&A — verifies every planet-in-sign mention against computed chart."""
-    chart = _run_chart(req.birth)
-    prompt = build_grounded_ai_prompt(chart, req.question)
-    api_key = (req.api_key or "").strip() or os.getenv("GEMINI_API_KEY" if req.provider == "gemini" else "OPENAI_API_KEY", "")
+@app.get("/api/ai/models")
+def api_ai_models(
+    provider: str = Query(default="openrouter"),
+    refresh: bool = Query(default=False),
+) -> Dict[str, Any]:
+    if provider not in ("openrouter", "gemini", "openai"):
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, or openai.")
+    return list_provider_models(provider=provider, refresh=refresh)
 
-    if not api_key:
-        # Clean deterministic fallback when no API key is provided
-        return {
-            "mode": "offline_grounded_fallback",
-            "answer": (
-                "No AI API key was provided, so here is a verified offline summary based on your chart.\n\n"
-                + "\n".join(
-                    f"• {pt['heading']}: {pt['text']} [{pt['citation']}]"
-                    for sec in chart["interpretations"]["sections"][:2]
-                    for pt in sec["points"][:4]
-                )
-            ),
-            "verification": {"verified_mentions": [], "potential_mismatches": [], "clean": True},
-            "prompt_preview": prompt[:600] + "...",
-        }
+
+@app.post("/api/ai/test")
+async def api_ai_test(req: AITestRequest, request: Request) -> Dict[str, Any]:
+    """Test OpenRouter / Gemini / OpenAI API key connectivity safely without logging secrets."""
+    _check_rate(request, "ai_test", limit=15, window_seconds=60)
+    if req.provider not in ("openrouter", "gemini", "openai"):
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, or openai.")
+    return await test_provider_connection(req.provider, req.api_key, model=req.model)
+
+
+@app.post("/api/ai/interpret")
+async def api_ai_interpret(req: AIInterpretRequest, request: Request) -> Dict[str, Any]:
+    """Grounded AI Q&A (OpenRouter / Gemini / OpenAI) with deterministic offline fallback & verification."""
+    _check_rate(request, "ai_interpret", limit=25, window_seconds=60)
+    if req.provider not in ("openrouter", "gemini", "openai"):
+        raise HTTPException(status_code=400, detail="Provider must be openrouter, gemini, or openai.")
+    chart = _run_chart(req.birth)
+    try:
+        return await run_grounded_ai(
+            chart,
+            req.question,
+            provider=req.provider,
+            api_key=req.api_key,
+            model=req.model,
+            reading_depth=req.reading_depth,
+            history=req.history,
+        )
+    except httpx.HTTPStatusError as exc:
+        code = exc.response.status_code if exc.response is not None else 502
+        msg = (
+            "Invalid or unauthorized API key. Please check AI Settings."
+            if code in (401, 403)
+            else "Selected model was not found or unavailable."
+            if code == 404
+            else "AI provider rate limit or quota reached."
+            if code == 429
+            else f"AI provider returned HTTP {code}."
+        )
+        raise HTTPException(status_code=502, detail=msg) from exc
+    except httpx.HTTPError as exc:
+        raise HTTPException(status_code=502, detail=f"AI provider connection error ({exc.__class__.__name__}).") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail=str(exc)) from exc
+
+
+@app.get("/api/export/modules")
+def api_export_modules() -> Dict[str, Any]:
+    return {"modules": [{"id": k, "title": v} for k, v in MODULE_TITLES.items()]}
+
+
+@app.post("/api/export/pdf")
+def api_export_pdf(req: ExportPdfRequest, request: Request) -> Response:
+    """Generate complete or module-specific structured vector PDF (with HarfBuzz Hindi/Devanagari)."""
+    _check_rate(request, "export_pdf", limit=20, window_seconds=60)
+    if req.module not in MODULE_TITLES:
+        raise HTTPException(status_code=400, detail=f"Unknown export module: {req.module}")
+    if req.depth not in ("plain", "balanced", "scholar"):
+        raise HTTPException(status_code=400, detail="Depth must be plain, balanced, or scholar.")
+    if req.lang not in ("en", "hi"):
+        raise HTTPException(status_code=400, detail="Language must be en or hi.")
+    if req.chart_style not in ("north", "south", "east"):
+        raise HTTPException(status_code=400, detail="Chart style must be north, south, or east.")
 
     try:
-        async with httpx.AsyncClient(timeout=45.0) as client:
-            if req.provider == "openai":
-                model = req.model or "gpt-4o-mini"
-                r = await client.post(
-                    "https://api.openai.com/v1/chat/completions",
-                    headers={"Authorization": f"Bearer {api_key}"},
-                    json={"model": model, "messages": [{"role": "user", "content": prompt}], "temperature": 0.3},
-                )
-                r.raise_for_status()
-                answer = r.json()["choices"][0]["message"]["content"]
-            else:
-                model = req.model or "gemini-2.0-flash"
-                r = await client.post(
-                    f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                    params={"key": api_key},
-                    json={"contents": [{"parts": [{"text": prompt}]}]},
-                )
-                r.raise_for_status()
-                answer = r.json()["candidates"][0]["content"]["parts"][0]["text"]
-    except httpx.HTTPError as exc:
-        raise HTTPException(status_code=502, detail=f"AI provider error: {exc}") from exc
+        chart = _run_chart(req.birth)
+        d_iso = req.date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        daily_weather = None
+        varshaphala = None
+        synastry = None
 
-    verification = verify_ai_response_placements(answer, chart)
-    return {
-        "mode": f"ai_grounded_{req.provider}",
-        "answer": answer,
-        "verification": verification,
-    }
+        if req.module in ("complete", "today", "gochara"):
+            try:
+                daily_weather = compute_daily_weather(
+                    chart, d_iso, req.birth.lat, req.birth.lon, chart["meta"]["timezone"],
+                    ayanamsa=req.birth.ayanamsa, node_mode=req.birth.node_mode,
+                )
+            except Exception:
+                daily_weather = None
+
+        if req.module in ("complete", "yearahead") and req.birth.birth_time_known and chart.get("houses"):
+            yr = req.target_year or int(d_iso[:4])
+            try:
+                varshaphala = compute_varshaphala(
+                    birth_jd=chart["meta"]["jd_ut"],
+                    birth_asc_sign_id=chart["houses"]["ascendant"]["sign_id"],
+                    birth_sun_lon=chart["planets"]["Sun"]["longitude"],
+                    lat=req.birth.lat,
+                    lon=req.birth.lon,
+                    tz_name=chart["meta"]["timezone"],
+                    target_year=yr,
+                    ayanamsa=req.birth.ayanamsa,
+                    node_mode=req.birth.node_mode,
+                )
+            except Exception:
+                varshaphala = None
+
+        if req.module in ("complete", "synastry") and req.partner_b is not None:
+            cb = _run_chart(req.partner_b)
+            synastry = compute_synastry(
+                chart, cb, label_a=req.birth.name, label_b=req.partner_b.name, mode=req.synastry_mode
+            )
+
+        pdf_bytes = generate_pdf_report(
+            chart,
+            module=req.module,
+            depth=req.depth,
+            lang=req.lang,
+            chart_style=req.chart_style,
+            include_charts=req.include_charts,
+            include_tables=req.include_tables,
+            include_technical=req.include_technical,
+            include_explanations=req.include_explanations,
+            include_ai=req.include_ai,
+            include_glossary=req.include_glossary,
+            include_references=req.include_references,
+            daily_weather=daily_weather,
+            varshaphala=varshaphala,
+            synastry=synastry,
+            ai_history=req.ai_history,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    fname = _safe_filename(f"jyotishveda_{req.birth.name}_{req.module}_{req.lang}", "pdf")
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.post("/api/export/csv")
+def api_export_csv(req: ExportCsvRequest, request: Request) -> Response:
+    _check_rate(request, "export_csv", limit=40, window_seconds=60)
+    if req.dataset not in ("planets", "shadbala", "ashtakavarga", "dashas", "yogas"):
+        raise HTTPException(status_code=400, detail="Unknown CSV dataset.")
+    chart = _run_chart(req.birth)
+    data = export_csv_bytes(chart, dataset=req.dataset)
+    fname = _safe_filename(f"jyotishveda_{req.birth.name}_{req.dataset}", "csv")
+    return Response(
+        content=data,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
+
+
+@app.post("/api/export/json")
+def api_export_json(req: ExportJsonRequest, request: Request) -> Response:
+    _check_rate(request, "export_json", limit=40, window_seconds=60)
+    chart = _run_chart(req.birth)
+    data = export_json_bytes(chart, extras=req.extras)
+    fname = _safe_filename(f"jyotishveda_{req.birth.name}_complete", "json")
+    return Response(
+        content=data,
+        media_type="application/json; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fname}"'},
+    )
 
 
 # ---------------------------------------------------------------------------

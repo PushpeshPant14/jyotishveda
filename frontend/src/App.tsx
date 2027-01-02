@@ -9,16 +9,17 @@ import {
   ChevronRight,
   Compass,
   Download,
+  FileText,
   Flower2,
   Grid,
   Heart,
+  HelpCircle,
   Layers,
   Menu,
   Moon,
   Orbit,
   PanelLeftClose,
   PanelLeftOpen,
-  Printer,
   Radio,
   Search,
   Share2,
@@ -26,20 +27,31 @@ import {
   Sparkles,
   Star,
   Sun,
+  Table2,
   Trash2,
   Upload,
+  Users,
   X,
 } from "lucide-react";
 import { AuditDrawer } from "./components/AuditDrawer";
 import { BirthFormBar } from "./components/BirthFormBar";
 import { CommandPalette } from "./components/CommandPalette";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { ExportPdfModal } from "./components/ExportPdfModal";
+import { ModuleExportBar } from "./components/ModuleExportBar";
 import { OverviewTab } from "./components/OverviewTab";
 import { PlanetInspectorDrawer } from "./components/PlanetInspectorDrawer";
 import { PortalMenu } from "./components/PortalMenu";
+import type { AiMessage } from "./components/ReadingsAiTab";
 import { type ToastMsg, ToastStack } from "./components/ToastStack";
+import { API_BASE, type BirthInput, type ChartStyle, type ReadingDepth, type SavedProfile } from "./types";
+import { getTodayIso } from "./utils/dasha";
 
-// Lazy-load heavy secondary views & modals to keep initial load fast
+// Lazy-load secondary views & modals for fast initial load
+const BirthChartTab = lazy(() => import("./components/CoreAstrologyViews").then((m) => ({ default: m.BirthChartTab })));
+const PlanetaryPositionsTab = lazy(() => import("./components/CoreAstrologyViews").then((m) => ({ default: m.PlanetaryPositionsTab })));
+const NakshatraTab = lazy(() => import("./components/CoreAstrologyViews").then((m) => ({ default: m.NakshatraTab })));
+const GlossaryTab = lazy(() => import("./components/GlossaryTab").then((m) => ({ default: m.GlossaryTab })));
 const CosmicIdentityModal = lazy(() => import("./components/CosmicIdentityModal").then((m) => ({ default: m.CosmicIdentityModal })));
 const DashasTab = lazy(() => import("./components/DashasTab").then((m) => ({ default: m.DashasTab })));
 const JaiminiTab = lazy(() => import("./components/JaiminiKpTab").then((m) => ({ default: m.JaiminiTab })));
@@ -55,8 +67,6 @@ const TraditionsTab = lazy(() => import("./components/TraditionsTab").then((m) =
 const VargasTab = lazy(() => import("./components/VargasTab").then((m) => ({ default: m.VargasTab })));
 const YearAheadTab = lazy(() => import("./components/YearAheadTab").then((m) => ({ default: m.YearAheadTab })));
 const YogasTab = lazy(() => import("./components/YogasTab").then((m) => ({ default: m.YogasTab })));
-import { API_BASE, type BirthInput, type ChartStyle, type ReadingDepth, type SavedProfile } from "./types";
-import { getTodayIso } from "./utils/dasha";
 
 const TODAY_ISO = getTodayIso();
 
@@ -83,31 +93,69 @@ const DEFAULT_BIRTH: BirthInput = {
   ref_date_iso: TODAY_ISO,
 };
 
-const CORE_TABS = [
-  { id: "overview", label: "Overview", short: "Overview", desc: "Chart synthesis, Orrery & life scorecards", icon: Compass },
-  { id: "today", label: "Today & Transits", short: "Today", desc: "Daily score, Muhurta windows & slow transits", icon: Sun },
-  { id: "playbook", label: "Remedies & Playbook", short: "Playbook", desc: "Personalized Upayas, wealth & career blueprint", icon: Flower2 },
-  { id: "dashas", label: "Orrery & Dashas", short: "Dashas", desc: "Interactive Vimshottari wheel & life timeline", icon: Orbit },
-  { id: "readings", label: "Insights & AI", short: "Ask Chart", desc: "Grounded deterministic Q&A & optional BYOK AI", icon: BookOpen },
+const NAV_GROUPS = [
+  {
+    id: "core",
+    label: "My Astrology",
+    defaultOpen: true,
+    items: [
+      { id: "overview", label: "Overview", icon: Compass },
+      { id: "birth_chart", label: "Birth Chart", icon: Grid },
+      { id: "planets", label: "Planetary Positions", icon: Table2 },
+      { id: "nakshatra", label: "Nakshatra", icon: Moon },
+    ],
+  },
+  {
+    id: "timing",
+    label: "Predictions & Timing",
+    defaultOpen: true,
+    items: [
+      { id: "today", label: "Today & Transits", icon: Sun },
+      { id: "dashas", label: "Dashas & Orrery", icon: Orbit },
+      { id: "yearahead", label: "Year Ahead", icon: Calendar },
+      { id: "panchanga", label: "Panchang & Muhurta", icon: Sun },
+    ],
+  },
+  {
+    id: "advanced",
+    label: "Advanced Astrology",
+    defaultOpen: false,
+    items: [
+      { id: "vargas", label: "Vargas (D1–D60)", icon: Layers },
+      { id: "strength", label: "Shadbala & SAV", icon: Activity },
+      { id: "jaimini", label: "Jaimini Sutras", icon: Star },
+      { id: "kp", label: "KP System", icon: Orbit },
+      { id: "yogas", label: "Yogas & Doshas", icon: Sparkles },
+      { id: "traditions", label: "Nadi · Tajika · Lal Kitab", icon: Layers },
+      { id: "gochara", label: "Prashna & Gochar", icon: Radio },
+    ],
+  },
+  {
+    id: "relationships",
+    label: "Relationships",
+    defaultOpen: true,
+    items: [
+      { id: "milan", label: "Kundali Milan", icon: Heart },
+      { id: "synastry", label: "Synastry Overlay", icon: Users },
+    ],
+  },
+  {
+    id: "learning",
+    label: "AI & Learning",
+    defaultOpen: true,
+    items: [
+      { id: "readings", label: "AI Astrology Assistant", icon: BookOpen },
+      { id: "playbook", label: "Remedies & Playbook", icon: Flower2 },
+      { id: "glossary", label: "Astrology Glossary", icon: HelpCircle },
+    ],
+  },
 ] as const;
 
-const ADV_TABS = [
-  { id: "matching", label: "Match & Synastry", desc: "Ashtakoota, Manglik & dual-ring overlay", icon: Heart },
-  { id: "yearahead", label: "Year Ahead", desc: "Tajika Solar Return & 12-month Mudda Dasha", icon: Calendar },
-  { id: "panchanga", label: "Panchanga & Muhurta", desc: "Five limbs, Choghadiya & planetary Horas", icon: Sun },
-  { id: "vargas", label: "Vargas (D1–D60)", desc: "All 16 Shodashvarga charts & Vimshopaka", icon: Grid },
-  { id: "strength", label: "Shadbala & SAV", desc: "6-fold strength & Ashtakavarga (337/337)", icon: Activity },
-  { id: "jaimini", label: "Jaimini Sutras", desc: "Chara Karakas, Arudha Padas & Argala", icon: Star },
-  { id: "kp", label: "KP System", desc: "Placidus cusps & 249-sub stellar lords", icon: Orbit },
-  { id: "yogas", label: "Yogas & Doshas", desc: "Classical combinations & Bhanga checks", icon: Sparkles },
-  { id: "traditions", label: "Nadi · Tajika · Lal Kitab", desc: "Bhrigu chains, Sahams & Pakka Ghar", icon: Layers },
-  { id: "gochara", label: "Prashna & Gochara", desc: "Horary chart, Vedha & multi-day Muhurta", icon: Radio },
-] as const;
-
-type TabId = (typeof CORE_TABS)[number]["id"] | (typeof ADV_TABS)[number]["id"];
+type TabId = (typeof NAV_GROUPS)[number]["items"][number]["id"];
 type TextScale = "comfortable" | "large";
 const STORAGE_KEY = "jyotishveda_profiles_v1";
 const TEXT_SCALE_KEY = "jyotishveda_text_scale";
+const DEPTH_KEY = "jyotishveda_reading_depth";
 
 const DEPTH_OPTIONS: readonly { id: ReadingDepth; label: string; short: string }[] = [
   { id: "plain", label: "Plain English", short: "Plain" },
@@ -123,7 +171,14 @@ export function App() {
   const [tab, setTab] = useState<TabId>("overview");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("north");
   const [theme, setTheme] = useState<"light" | "dark">("light");
-  const [readingDepth, setReadingDepth] = useState<ReadingDepth>("balanced");
+  const [readingDepth, setReadingDepth] = useState<ReadingDepth>(() => {
+    try {
+      const saved = localStorage.getItem(DEPTH_KEY);
+      return saved === "plain" || saved === "scholar" ? saved : "balanced";
+    } catch {
+      return "balanced";
+    }
+  });
   const [textScale, setTextScale] = useState<TextScale>(() => {
     try {
       return localStorage.getItem(TEXT_SCALE_KEY) === "large" ? "large" : "comfortable";
@@ -137,10 +192,20 @@ export function App() {
   const [orreryDate, setOrreryDate] = useState(() => getTodayIso());
   const [auditOpen, setAuditOpen] = useState(false);
   const [railCollapsed, setRailCollapsed] = useState(false);
-  const [systemsOpen, setSystemsOpen] = useState(true);
+  const [openGroups, setOpenGroups] = useState<Record<string, boolean>>({
+    core: true,
+    timing: true,
+    advanced: false,
+    relationships: true,
+    learning: true,
+  });
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cardOpen, setCardOpen] = useState(false);
+  const [pdfModal, setPdfModal] = useState<{ open: boolean; moduleId: string }>({ open: false, moduleId: "complete" });
+  const [partnerBState, setPartnerBState] = useState<{ birth: BirthInput; mode: string } | null>(null);
+  const [aiHistory, setAiHistory] = useState<AiMessage[]>([]);
+  const [clearConfirm, setClearConfirm] = useState(false);
   const savedBtnRef = useRef<HTMLButtonElement>(null);
   const importRef = useRef<HTMLInputElement>(null);
 
@@ -148,7 +213,10 @@ export function App() {
     setToasts((prev) => [...prev.slice(-2), { id: Date.now() + Math.random(), text, tone }]);
   }, []);
 
-  // Single passive pointermove listener for Liquid Glass card sheen (zero React re-renders)
+  const openPdfExport = useCallback((moduleId = "complete") => {
+    setPdfModal({ open: true, moduleId });
+  }, []);
+
   useEffect(() => {
     const onMove = (e: PointerEvent) => {
       const card = (e.target as HTMLElement | null)?.closest?.(".card") as HTMLElement | null;
@@ -201,6 +269,10 @@ export function App() {
     try { localStorage.setItem(TEXT_SCALE_KEY, textScale); } catch {}
   }, [textScale]);
 
+  useEffect(() => {
+    try { localStorage.setItem(DEPTH_KEY, readingDepth); } catch {}
+  }, [readingDepth]);
+
   const calculate = useCallback(async (input: BirthInput) => {
     setLoading(true);
     setError(null);
@@ -218,7 +290,7 @@ export function App() {
     } catch (e: any) {
       setError(
         e.message?.includes("fetch")
-          ? `Cannot reach JyotishVeda backend on ${API_BASE}. Run start.ps1 or start uvicorn in backend/.`
+          ? `Cannot reach JyotishVeda backend on ${API_BASE}. Start uvicorn in backend/.`
           : e.message,
       );
     } finally {
@@ -253,7 +325,7 @@ export function App() {
         if (e?.name === "AbortError") return;
         setError(
           e.message?.includes("fetch")
-            ? `Cannot reach JyotishVeda backend on ${API_BASE}. Run start.ps1 or start uvicorn in backend/.`
+            ? `Cannot reach JyotishVeda backend on ${API_BASE}. Start uvicorn in backend/.`
             : e.message,
         );
       });
@@ -305,8 +377,23 @@ export function App() {
     reader.readAsText(file);
   };
 
-  const selectTab = (id: TabId) => {
-    setTab(id);
+  const clearAllLocalData = () => {
+    try {
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem("jyotishveda_ai_settings_v2");
+      localStorage.removeItem("jyotishveda_ai_history_v2");
+      localStorage.removeItem("jyotishveda_byok_v1");
+    } catch {}
+    setSavedProfiles([]);
+    setAiHistory([]);
+    setClearConfirm(false);
+    setShowProfiles(false);
+    pushToast("Cleared saved profiles, chat history & local API keys", "info");
+  };
+
+  const selectTab = (id: string) => {
+    const mapped = id === "matching" ? "milan" : id;
+    setTab(mapped as TabId);
     setMobileNavOpen(false);
   };
 
@@ -320,7 +407,6 @@ export function App() {
 
     return (
       <div className="rail-surface">
-        {/* Brand */}
         <div className="rail-brand" style={{ justifyContent: isMobile ? "space-between" : undefined }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
             <div className="brand-crest" aria-hidden="true"><Sun size={17} strokeWidth={2.2} /></div>
@@ -338,78 +424,53 @@ export function App() {
           )}
         </div>
 
-        {/* Navigation Groups */}
         <nav className="rail-scroll" aria-label={isMobile ? "Mobile Navigation" : "Primary Navigation"}>
-          <div className="rail-group">
-            {!collapsed && <div className="rail-section-label">Core</div>}
-            {CORE_TABS.map(({ id, label, icon: Icon }) => {
-              const active = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`rail-item ${active ? "active" : ""}`}
-                  title={collapsed ? label : undefined}
-                  aria-label={collapsed ? label : undefined}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => selectTab(id)}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId={pillId}
-                      className="rail-active-bg"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                    />
-                  )}
-                  <Icon size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
-                  {!collapsed && <span>{label}</span>}
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="rail-group">
-            {!collapsed ? (
-              <button
-                type="button"
-                className="rail-section-label"
-                aria-expanded={systemsOpen}
-                onClick={() => setSystemsOpen((v) => !v)}
-              >
-                <span>Classical systems</span>
-                {systemsOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
-              </button>
-            ) : (
-              <div style={{ height: 1, background: "var(--glass-border-outer)", margin: "4px 6px" }} />
-            )}
-            {(collapsed || systemsOpen) && ADV_TABS.map(({ id, label, icon: Icon }) => {
-              const active = tab === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  className={`rail-item ${active ? "active" : ""}`}
-                  title={collapsed ? label : undefined}
-                  aria-label={collapsed ? label : undefined}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => selectTab(id)}
-                >
-                  {active && (
-                    <motion.span
-                      layoutId={pillId}
-                      className="rail-active-bg"
-                      transition={{ type: "spring", stiffness: 380, damping: 32 }}
-                    />
-                  )}
-                  <Icon size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
-                  {!collapsed && <span>{label}</span>}
-                </button>
-              );
-            })}
-          </div>
+          {NAV_GROUPS.map((grp) => {
+            const isOpen = collapsed || Boolean(openGroups[grp.id]);
+            return (
+              <div key={grp.id} className="rail-group">
+                {!collapsed ? (
+                  <button
+                    type="button"
+                    className="rail-section-label"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpenGroups((prev) => ({ ...prev, [grp.id]: !prev[grp.id] }))}
+                  >
+                    <span>{grp.label}</span>
+                    {isOpen ? <ChevronDown size={13} /> : <ChevronRight size={13} />}
+                  </button>
+                ) : (
+                  <div style={{ height: 1, background: "var(--glass-border-outer)", margin: "4px 6px" }} />
+                )}
+                {isOpen && grp.items.map(({ id, label, icon: Icon }) => {
+                  const active = tab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`rail-item ${active ? "active" : ""}`}
+                      title={collapsed ? label : undefined}
+                      aria-label={collapsed ? label : undefined}
+                      aria-current={active ? "page" : undefined}
+                      onClick={() => selectTab(id)}
+                    >
+                      {active && (
+                        <motion.span
+                          layoutId={pillId}
+                          className="rail-active-bg"
+                          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                        />
+                      )}
+                      <Icon size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
+                      {!collapsed && <span>{label}</span>}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </nav>
 
-        {/* Footer: Reading Depth + Text Size + Collapse Toggle */}
         <div className="rail-footer">
           {!collapsed && (
             <>
@@ -486,21 +547,17 @@ export function App() {
         <div className={`app-shell ${railCollapsed ? "rail-collapsed" : ""}`}>
           <a href="#main-content" className="skip-link">Skip to main content</a>
 
-          {/* Ambient Celestial Aurora Background */}
           <div className="aurora-canvas" aria-hidden="true">
             <div className="aurora-orb aurora-orb-1" />
             <div className="aurora-orb aurora-orb-2" />
             <div className="aurora-orb aurora-orb-3" />
           </div>
 
-          {/* Desktop Collapsible Liquid Glass Left Rail */}
           <aside className="sidebar-rail no-print" aria-label="Observatory Sidebar">
             {renderRailContent(false)}
           </aside>
 
-          {/* Right Workspace Column */}
           <div className="workspace-col">
-            {/* Slim Contextual Top Bar */}
             <header className="topbar no-print">
               <div className="topbar-inner">
                 <div className="topbar-left">
@@ -519,7 +576,6 @@ export function App() {
                     </div>
                   </div>
 
-                  {/* Merged Compact Active-Chart Pill (Replaces full-width 2nd bar!) */}
                   <BirthFormBar
                     birth={birth}
                     onChange={setBirth}
@@ -532,17 +588,12 @@ export function App() {
                 </div>
 
                 <div className="toolbar-group topbar-toolbar">
-                  {/* Show compact Reading Depth switch in header only when rail is collapsed */}
                   {railCollapsed && (
                     <div className="seg seg-spring" title="Adjust explanation depth">
                       {DEPTH_OPTIONS.map((opt) => (
                         <button key={opt.id} type="button" className={readingDepth === opt.id ? "active" : ""} onClick={() => setReadingDepth(opt.id)}>
                           {readingDepth === opt.id && (
-                            <motion.span
-                              layoutId="headerDepthPill"
-                              className="seg-active-bg"
-                              transition={{ type: "spring", stiffness: 400, damping: 34 }}
-                            />
+                            <motion.span layoutId="headerDepthPill" className="seg-active-bg" transition={{ type: "spring", stiffness: 400, damping: 34 }} />
                           )}
                           {opt.short}
                         </button>
@@ -550,7 +601,6 @@ export function App() {
                     </div>
                   )}
 
-                  {/* Prominent Calculation Verification Pill */}
                   {chart && (
                     <button
                       type="button"
@@ -559,41 +609,48 @@ export function App() {
                       title={`Open Calculation Audit — ${chart.meta.ayanamsa} ${chart.audit?.ayanamsa_dms || ""} · Topocentric DE441`}
                     >
                       <ShieldCheck size={13} aria-hidden="true" />
-                      {allChecksPassed ? "Verified" : "Audit"}
+                      {allChecksPassed ? "Checked" : "Audit"}
                       {chart.ashtakavarga && ` · SAV ${chart.ashtakavarga.sav_total}`}
                     </button>
                   )}
 
-                  {/* Chart Style Switch */}
                   <div className="seg seg-spring" title="Traditional Chart Style" role="group" aria-label="Chart style">
                     {([["north", "North"], ["south", "South"], ["east", "East"]] as const).map(([id, lbl]) => (
                       <button key={id} type="button" className={chartStyle === id ? "active" : ""} onClick={() => setChartStyle(id)}>
                         {chartStyle === id && (
-                          <motion.span
-                            layoutId="chartStylePill"
-                            className="seg-active-bg"
-                            transition={{ type: "spring", stiffness: 400, damping: 34 }}
-                          />
+                          <motion.span layoutId="chartStylePill" className="seg-active-bg" transition={{ type: "spring", stiffness: 400, damping: 34 }} />
                         )}
                         {lbl}
                       </button>
                     ))}
                   </div>
 
-                  {/* Saved Charts (portaled above all glass cards) */}
+                  {/* Global Complete Report PDF Export */}
+                  {chart && (
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-primary"
+                      onClick={() => openPdfExport("complete")}
+                      title="Export Complete JyotishVeda Report (PDF / JSON / CSV)"
+                    >
+                      <FileText size={13} aria-hidden="true" /> Export Report
+                    </button>
+                  )}
+
+                  {/* Saved Charts & Data Management */}
                   <button ref={savedBtnRef} type="button" className="btn btn-sm" onClick={() => setShowProfiles((v) => !v)}>
                     Saved ({savedProfiles.length})
                   </button>
                   <PortalMenu
                     open={showProfiles}
                     anchorRef={savedBtnRef}
-                    onClose={() => setShowProfiles(false)}
+                    onClose={() => { setShowProfiles(false); setClearConfirm(false); }}
                     align="right"
-                    minWidth={264}
+                    minWidth={286}
                   >
                     {savedProfiles.length === 0 ? (
-                      <div style={{ padding: 10, fontSize: "0.77rem", color: "var(--text-muted)" }}>
-                        Click “Save” in Birth Details to store charts locally.
+                      <div style={{ padding: 10, fontSize: "0.78rem", color: "var(--text-muted)" }}>
+                        Click “Save” in Birth Details to store charts privately on this device.
                       </div>
                     ) : (
                       savedProfiles.map((p) => (
@@ -614,20 +671,35 @@ export function App() {
                         </div>
                       ))
                     )}
-                    <div style={{ borderTop: "1px solid var(--glass-border-outer)", marginTop: 6, paddingTop: 6, display: "flex", gap: 6 }}>
-                      <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={exportProfiles} disabled={savedProfiles.length === 0}>
-                        <Download size={12} /> Export
-                      </button>
-                      <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => importRef.current?.click()}>
-                        <Upload size={12} /> Import
-                      </button>
-                      <input
-                        ref={importRef}
-                        type="file"
-                        accept="application/json"
-                        style={{ display: "none" }}
-                        onChange={(e) => { importProfiles(e.target.files?.[0]); e.target.value = ""; }}
-                      />
+                    <div style={{ borderTop: "1px solid var(--glass-border-outer)", marginTop: 6, paddingTop: 6, display: "flex", flexDirection: "column", gap: 6 }}>
+                      <div style={{ display: "flex", gap: 6 }}>
+                        <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={exportProfiles} disabled={savedProfiles.length === 0}>
+                          <Download size={12} /> Backup JSON
+                        </button>
+                        <button type="button" className="btn btn-sm" style={{ flex: 1 }} onClick={() => importRef.current?.click()}>
+                          <Upload size={12} /> Import
+                        </button>
+                        <input
+                          ref={importRef}
+                          type="file"
+                          accept="application/json"
+                          style={{ display: "none" }}
+                          onChange={(e) => { importProfiles(e.target.files?.[0]); e.target.value = ""; }}
+                        />
+                      </div>
+                      {!clearConfirm ? (
+                        <button type="button" className="btn btn-sm" style={{ color: "var(--vermilion)" }} onClick={() => setClearConfirm(true)}>
+                          <Trash2 size={12} /> Clear All Local Data
+                        </button>
+                      ) : (
+                        <div style={{ display: "flex", gap: 6, alignItems: "center", justifyContent: "space-between", fontSize: "0.75rem", padding: "4px 6px" }}>
+                          <span>Delete all profiles & keys?</span>
+                          <div style={{ display: "flex", gap: 4 }}>
+                            <button type="button" className="btn btn-sm" onClick={() => setClearConfirm(false)}>No</button>
+                            <button type="button" className="btn btn-sm btn-primary" onClick={clearAllLocalData}>Yes</button>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   </PortalMenu>
 
@@ -639,9 +711,6 @@ export function App() {
                       <Share2 size={14} />
                     </button>
                   )}
-                  <button type="button" className="btn btn-icon" onClick={() => window.print()} title="Print / PDF Report" aria-label="Print report">
-                    <Printer size={14} />
-                  </button>
                   <button
                     type="button"
                     className="btn btn-icon"
@@ -656,22 +725,12 @@ export function App() {
             </header>
 
             <main id="main-content" className="main-wrap">
-              {/* Print-only Report Header */}
-              {chart && (
-                <div className="print-only" style={{ borderBottom: "2px solid #333", paddingBottom: 10, marginBottom: 14 }}>
-                  <h1 style={{ fontSize: "1.4rem", margin: 0 }}>JyotishVeda — Verified Vedic Horoscope Report</h1>
-                  <div>{birth.name} · {chart.meta.input_local} · {chart.meta.location} ({chart.meta.timezone})</div>
-                  <div>{chart.audit?.ephemeris_engine} v{chart.audit?.ephemeris_version} · Ayanamsa: {chart.meta.ayanamsa} {chart.audit?.ayanamsa_dms} · Sunrise/Set: {chart.panchanga.sun_times.sunrise?.slice(11, 16)} / {chart.panchanga.sun_times.sunset?.slice(11, 16)}</div>
-                </div>
-              )}
-
               {error && (
                 <div className="banner banner-warn" role="alert" aria-live="polite">
                   <strong>Connection / Input Error:</strong> {error}
                 </div>
               )}
 
-              {/* Active View */}
               {!chart && !error && (
                 <div className="card" aria-live="polite" style={{ textAlign: "center", padding: 52 }}>
                   <span className="loading-pulse" />
@@ -712,47 +771,154 @@ export function App() {
                           onJumpToDashas={() => selectTab("dashas")}
                           onJumpToPlaybook={() => selectTab("playbook")}
                           onJumpToToday={() => selectTab("today")}
+                          onExportPdf={openPdfExport}
                         />
                       )}
-                      {tab === "today" && <TodayTransitsTab birth={birth} initialDate={orreryDate} />}
-                      {tab === "playbook" && (
-                        <PlaybookTab
+                      {tab === "birth_chart" && (
+                        <BirthChartTab
                           chart={chart}
-                          birth={birth}
-                          selectedDate={orreryDate}
+                          chartStyle={chartStyle}
                           readingDepth={readingDepth}
-                          onJumpToDate={(iso) => { setOrreryDate(iso); selectTab("dashas"); }}
+                          highlightedPlanet={highlightedPlanet}
+                          onHighlightPlanet={setHighlightedPlanet}
+                          onInspectPlanet={setInspectedPlanet}
+                          onExportPdf={openPdfExport}
                         />
+                      )}
+                      {tab === "planets" && (
+                        <PlanetaryPositionsTab
+                          chart={chart}
+                          chartStyle={chartStyle}
+                          readingDepth={readingDepth}
+                          highlightedPlanet={highlightedPlanet}
+                          onHighlightPlanet={setHighlightedPlanet}
+                          onInspectPlanet={setInspectedPlanet}
+                          onExportPdf={openPdfExport}
+                        />
+                      )}
+                      {tab === "nakshatra" && (
+                        <NakshatraTab
+                          chart={chart}
+                          chartStyle={chartStyle}
+                          readingDepth={readingDepth}
+                          highlightedPlanet={highlightedPlanet}
+                          onHighlightPlanet={setHighlightedPlanet}
+                          onInspectPlanet={setInspectedPlanet}
+                          onExportPdf={openPdfExport}
+                        />
+                      )}
+                      {tab === "today" && (
+                        <>
+                          <ModuleExportBar moduleId="today" label="Today & Transits" subtitle="Daily Chandrabala/Tarabala score & Muhurta windows" onExportPdf={openPdfExport} />
+                          <TodayTransitsTab birth={birth} initialDate={orreryDate} />
+                        </>
+                      )}
+                      {tab === "playbook" && (
+                        <>
+                          <ModuleExportBar moduleId="playbook" label="Remedies & Life Playbook" subtitle="Personalized Upayas, Gemstone Safety Check, Wealth & Career" onExportPdf={openPdfExport} />
+                          <PlaybookTab
+                            chart={chart}
+                            birth={birth}
+                            selectedDate={orreryDate}
+                            readingDepth={readingDepth}
+                            onJumpToDate={(iso) => { setOrreryDate(iso); selectTab("dashas"); }}
+                          />
+                        </>
                       )}
                       {tab === "dashas" && (
-                        <DashasTab
+                        <>
+                          <ModuleExportBar moduleId="dashas" label="Orrery & Dashas" subtitle="Vimshottari cycles, timeline & live aspect geometry" onExportPdf={openPdfExport} />
+                          <DashasTab
+                            chart={chart}
+                            birth={birth}
+                            refDate={orreryDate}
+                            onRefDateChange={setOrreryDate}
+                            highlightedPlanet={highlightedPlanet}
+                            onHighlightPlanet={setHighlightedPlanet}
+                            onInspectPlanet={setInspectedPlanet}
+                          />
+                        </>
+                      )}
+                      {tab === "panchanga" && (
+                        <>
+                          <ModuleExportBar moduleId="panchanga" label="Panchang & Muhurta" subtitle="Five limbs, sunrise/sunset & daily windows" onExportPdf={openPdfExport} />
+                          <PanchangaTab chart={chart} birth={birth} />
+                        </>
+                      )}
+                      {tab === "vargas" && (
+                        <>
+                          <ModuleExportBar moduleId="vargas" label="Shodashvarga (D1–D60)" subtitle="Divisional charts & Vimshopaka Bala" onExportPdf={openPdfExport} />
+                          <VargasTab chart={chart} chartStyle={chartStyle} />
+                        </>
+                      )}
+                      {tab === "strength" && (
+                        <>
+                          <ModuleExportBar moduleId="strength" label="Shadbala & Ashtakavarga" subtitle="Six-fold strength & SAV 337 invariant" onExportPdf={openPdfExport} />
+                          <StrengthTab
+                            chart={chart}
+                            highlightedPlanet={highlightedPlanet}
+                            onHighlightPlanet={setHighlightedPlanet}
+                            onInspectPlanet={setInspectedPlanet}
+                          />
+                        </>
+                      )}
+                      {tab === "jaimini" && (
+                        <>
+                          <ModuleExportBar moduleId="jaimini" label="Jaimini Sutras" subtitle="Chara Karakas, Karakamsa & Arudha Padas" onExportPdf={openPdfExport} />
+                          <JaiminiTab chart={chart} chartStyle={chartStyle} />
+                        </>
+                      )}
+                      {tab === "kp" && (
+                        <>
+                          <ModuleExportBar moduleId="kp" label="KP System" subtitle="Placidus cusps & 249-sub stellar lords" onExportPdf={openPdfExport} />
+                          <KpTab chart={chart} />
+                        </>
+                      )}
+                      {tab === "yogas" && (
+                        <>
+                          <ModuleExportBar moduleId="yogas" label="Yogas & Doshas" subtitle="Classical combinations & Bhanga cancellations" onExportPdf={openPdfExport} />
+                          <YogasTab chart={chart} />
+                        </>
+                      )}
+                      {tab === "traditions" && (
+                        <>
+                          <ModuleExportBar moduleId="traditions" label="Nadi · Tajika · Lal Kitab" subtitle="Bhrigu trines, Sahams & Pakka Ghar" onExportPdf={openPdfExport} />
+                          <TraditionsTab chart={chart} birth={birth} chartStyle={chartStyle} />
+                        </>
+                      )}
+                      {tab === "gochara" && (
+                        <>
+                          <ModuleExportBar moduleId="gochara" label="Prashna & Gochar" subtitle="Horary chart & multi-day Muhurta scanner" onExportPdf={openPdfExport} />
+                          <ToolsTab mode="gochara_prashna" chart={chart} birth={birth} chartStyle={chartStyle} savedProfiles={savedProfiles} />
+                        </>
+                      )}
+                      {(tab === "milan" || tab === "synastry") && (
+                        <SynastryTab
+                          birth={birth}
+                          savedProfiles={savedProfiles}
+                          initialView={tab === "milan" ? "milan" : "synastry"}
+                          onPartnerBChange={(b, mode) => setPartnerBState({ birth: b, mode })}
+                          onExportPdf={openPdfExport}
+                        />
+                      )}
+                      {tab === "yearahead" && (
+                        <>
+                          <ModuleExportBar moduleId="yearahead" label="Year Ahead (Varshaphala)" subtitle="Tajika Solar Return & 12-month Mudda Dasha" onExportPdf={openPdfExport} />
+                          <YearAheadTab chart={chart} birth={birth} chartStyle={chartStyle} />
+                        </>
+                      )}
+                      {tab === "readings" && (
+                        <ReadingsAiTab
                           chart={chart}
                           birth={birth}
-                          refDate={orreryDate}
-                          onRefDateChange={setOrreryDate}
-                          highlightedPlanet={highlightedPlanet}
-                          onHighlightPlanet={setHighlightedPlanet}
-                          onInspectPlanet={setInspectedPlanet}
+                          readingDepth={readingDepth}
+                          onHistoryChange={setAiHistory}
+                          onExportPdf={openPdfExport}
                         />
                       )}
-                      {tab === "panchanga" && <PanchangaTab chart={chart} birth={birth} />}
-                      {tab === "vargas" && <VargasTab chart={chart} chartStyle={chartStyle} />}
-                      {tab === "strength" && (
-                        <StrengthTab
-                          chart={chart}
-                          highlightedPlanet={highlightedPlanet}
-                          onHighlightPlanet={setHighlightedPlanet}
-                          onInspectPlanet={setInspectedPlanet}
-                        />
+                      {tab === "glossary" && (
+                        <GlossaryTab readingDepth={readingDepth} onExportPdf={openPdfExport} />
                       )}
-                      {tab === "jaimini" && <JaiminiTab chart={chart} chartStyle={chartStyle} />}
-                      {tab === "kp" && <KpTab chart={chart} />}
-                      {tab === "yogas" && <YogasTab chart={chart} />}
-                      {tab === "traditions" && <TraditionsTab chart={chart} birth={birth} chartStyle={chartStyle} />}
-                      {tab === "gochara" && <ToolsTab mode="gochara_prashna" chart={chart} birth={birth} chartStyle={chartStyle} savedProfiles={savedProfiles} />}
-                      {tab === "matching" && <SynastryTab birth={birth} savedProfiles={savedProfiles} />}
-                      {tab === "yearahead" && <YearAheadTab chart={chart} birth={birth} chartStyle={chartStyle} />}
-                      {tab === "readings" && <ReadingsAiTab chart={chart} birth={birth} readingDepth={readingDepth} />}
                     </Suspense>
                   </motion.div>
                 </AnimatePresence>
@@ -765,7 +931,6 @@ export function App() {
             </footer>
           </div>
 
-          {/* Mobile Slide-out Glass Navigation Drawer (Portaled above everything) */}
           {createPortal(
             <AnimatePresence>
               {mobileNavOpen && (
@@ -807,6 +972,19 @@ export function App() {
             onOpenPlaybook={() => selectTab("playbook")}
             onOpenVargas={() => selectTab("vargas")}
           />
+          <ExportPdfModal
+            open={pdfModal.open}
+            onClose={() => setPdfModal((p) => ({ ...p, open: false }))}
+            birth={birth}
+            initialModule={pdfModal.moduleId}
+            readingDepth={readingDepth}
+            chartStyle={chartStyle}
+            dateIso={orreryDate}
+            partnerB={partnerBState?.birth || null}
+            synastryMode={partnerBState?.mode || "romance"}
+            aiHistory={aiHistory}
+            onToast={pushToast}
+          />
           <ToastStack toasts={toasts} onDismiss={(id) => setToasts((p) => p.filter((x) => x.id !== id))} />
           {cardOpen && (
             <Suspense fallback={null}>
@@ -818,7 +996,7 @@ export function App() {
             onClose={() => setCmdOpen(false)}
             chart={chart}
             savedProfiles={savedProfiles}
-            onNavigateTab={(t) => selectTab(t)}
+            onNavigateTab={selectTab}
             onLoadProfile={(p) => { setBirth(p.birth); calculate(p.birth); }}
             onJumpDate={(iso) => setOrreryDate(iso)}
           />

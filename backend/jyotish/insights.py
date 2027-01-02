@@ -143,12 +143,30 @@ def build_insights(chart: Dict[str, Any]) -> Dict[str, Any]:
     ad = va.get("antardasha")
     top_yoga = yogas[0] if yogas else None
 
-    # 1. Executive Summary (4 takeaways!)
+    # 1. Executive Summary (4 beginner-friendly, honest takeaways — never mislabel >= 1.0x planets as weak!)
+    low_sb = sb[weakest_p]
+    top_sb = sb[strongest_p]
+    low_is_below = low_sb["ratio"] < 1.0
+    watch_title = (
+        f"Area to support: {weakest_p}"
+        if low_is_below
+        else f"Lowest relative strength: {weakest_p}"
+    )
+    watch_plain = (
+        f"{weakest_p} is currently below its classical minimum strength ({low_sb['total_rupas']} Rupas, {low_sb['ratio']}× of the {low_sb['required_rupas']}R baseline). Move patiently in areas tied to {PLANET_META[weakest_p]['karaka'].lower()}."
+        if low_is_below
+        else f"All 7 planets meet their minimum baseline. {weakest_p} has the highest raw requirement ({low_sb['required_rupas']} Rupas), so its {low_sb['total_rupas']} Rupas ({low_sb['ratio']}×) ranks lowest by ratio—still above baseline."
+    ) + (
+        f" Also note {active_doshas[0]['name']} ({active_doshas[0]['reason']})—traditionally managed through patience and clear communication rather than worry."
+        if active_doshas
+        else " No major uncancelled Doshas are active."
+    )
+
     exec_summary = [
         {
             "tag": "Core Drive",
             "title": f"{asc['sign']} Rising · {moon['sign']} Moon",
-            "plain": f"Outwardly you meet life with {asc['sign']} qualities, while inwardly your mind runs on {moon['sign']} ({moon['nakshatra']}). Your guiding planet ({asc_lord}) puts real focus on {HOUSE_SIGNIFICATIONS[chart['planets'][asc_lord]['house'] - 1]['theme'].lower()}.",
+            "plain": f"Outwardly you approach life with {asc['sign']} qualities, while inwardly your mind runs on {moon['sign']} ({moon['nakshatra']}). Your chart ruler ({asc_lord}) directs focus toward {HOUSE_SIGNIFICATIONS[chart['planets'][asc_lord]['house'] - 1]['theme'].lower()}.",
             "scholar": f"Lagna {asc['sign']} {asc['dms']} ({asc['nakshatra']} P{asc['pada']}); Lagnesha {asc_lord} in {chart['planets'][asc_lord]['sign']} (H{chart['planets'][asc_lord]['house']}); Sun in {sun['sign']} {sun['dms']}.",
         },
         {
@@ -159,15 +177,15 @@ def build_insights(chart: Dict[str, Any]) -> Dict[str, Any]:
         },
         {
             "tag": "Biggest Strength",
-            "title": f"{strongest_p} Powerhouse" + (f" · {top_yoga['name']}" if top_yoga else ""),
-            "plain": f"Your strongest inner ally right now is {strongest_p} ({sb[strongest_p]['ratio']}× Shadbala baseline), giving dependable grit in {PLANET_META[strongest_p]['karaka'].lower()}." + (f" Plus {top_yoga['name']} adds extra natural tailwind." if top_yoga else ""),
-            "scholar": f"Top Shadbala: {strongest_p} {sb[strongest_p]['total_rupas']} Rupas ({sb[strongest_p]['ratio']}× req); {len(yogas)} classical yoga(s) detected.",
+            "title": f"Your strongest planet: {strongest_p}",
+            "plain": f"{strongest_p} is traditionally linked with {PLANET_META[strongest_p]['karaka'].lower()}. In this chart it ranks #1 by Shadbala ratio ({top_sb['total_rupas']} Rupas, {top_sb['ratio']}× its {top_sb['required_rupas']}R baseline)." + (f" It also participates in {top_yoga['name']}." if top_yoga else ""),
+            "scholar": f"Top Shadbala: {strongest_p} {top_sb['total_rupas']} Rupas ({top_sb['ratio']}× req {top_sb['required_rupas']}R)" + (f" · {top_yoga['name']}" if top_yoga else "") + f" · {len(yogas)} classical yoga(s) detected.",
         },
         {
             "tag": "Watch-Out & Balance",
-            "title": f"Pace {weakest_p} Themes" + (f" · {active_doshas[0]['name']}" if active_doshas else ""),
-            "plain": f"{weakest_p} carries lighter innate stamina ({sb[weakest_p]['ratio']}×), so avoid over-promising in areas tied to {PLANET_META[weakest_p]['karaka'].lower()}." + (f" Also keep mindfulness around {active_doshas[0]['name']}." if active_doshas else " No major uncancelled Doshas show up."),
-            "scholar": f"Lowest Shadbala: {weakest_p} ({sb[weakest_p]['total_rupas']} Rupas, {sb[weakest_p]['ratio']}×); active uncancelled doshas: {len(active_doshas)}.",
+            "title": watch_title,
+            "plain": watch_plain,
+            "scholar": f"Lowest Shadbala ratio: {weakest_p} ({low_sb['total_rupas']}R / req {low_sb['required_rupas']}R = {low_sb['ratio']}×); active uncancelled doshas: {len(active_doshas)}" + (f" ({active_doshas[0]['name']})" if active_doshas else "") + ".",
         },
     ]
 

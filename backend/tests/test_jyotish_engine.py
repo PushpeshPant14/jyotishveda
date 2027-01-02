@@ -339,3 +339,197 @@ def test_production_spa_fallback_and_path_traversal_guard(tmp_path, monkeypatch)
     finally:
         monkeypatch.delenv("STATIC_DIR", raising=False)
         importlib.reload(main_mod)
+
+
+def test_demo_chart_exact_audit_values():
+    """Verify every audited Demo Chart metric displayed on the Overview dashboard."""
+    chart = _sample_delhi_chart(ref_date_iso="2027-01-02")
+    assert chart["houses"]["ascendant"]["sign"] == "Cancer"
+    assert chart["planets"]["Moon"]["sign"] == "Sagittarius"
+    assert chart["ashtakavarga"]["sav_total"] == 337
+
+    sb = chart["shadbala"]["shadbala"]
+    assert sb["Saturn"]["total_rupas"] == pytest.approx(7.84, abs=0.02)
+    assert sb["Saturn"]["ratio"] == pytest.approx(1.57, abs=0.02)
+    assert sb["Mercury"]["total_rupas"] == pytest.approx(8.56, abs=0.02)
+    assert sb["Mercury"]["ratio"] == pytest.approx(1.22, abs=0.02)
+    assert sb["Mercury"]["is_strong"] is True
+
+    # Mercury must NOT be mislabeled as "Pace Mercury Themes" when ratio >= 1.0
+    titles = " ".join(x["title"] for x in chart["insights"]["executive_summary"])
+    assert "Pace Mercury Themes" not in titles
+    assert "Your strongest planet: Saturn" in titles
+
+    # Active Dasha on 2027-01-02
+    act = chart["dashas"]["vimshottari"]["active"]
+    assert act["mahadasha"] == "Rahu"
+    assert act["antardasha"] == "Sun"
+    assert act["pratyantardasha"] == "Saturn"
+
+    # Today's Weather 2027-01-02 (exact /8.0 BAV normalization)
+    from jyotish.daily_weather import compute_daily_weather
+    dw = compute_daily_weather(chart, "2027-01-02", 28.6139, 77.2090, "Asia/Kolkata")
+    assert dw["daily_score"] == 82
+    assert "out of 8" in dw["formula_note"]
+    abhijit = next(b for b in dw["muhurta_blocks"] if "Abhijit" in b["label"])
+    assert abhijit["start"] == "12:04" and abhijit["end"] == "12:45"
+
+    # Shrapit source honesty note (later compilation, not BPHS)
+    shrapit = [d for d in chart["yogas"]["doshas"] if "Shrapit" in d["name"]]
+    if shrapit:
+        assert "not" in shrapit[0]["source"].lower() or "later" in shrapit[0]["source"].lower()
+
+
+def test_geocoding_hybrid_cache_and_utc_offset(monkeypatch):
+    from jyotish import geocoding
+
+    geocoding.clear_geocoding_cache()
+    assert geocoding.utc_offset_label("Asia/Kolkata", "1990-05-15") == "UTC+05:30"
+    assert geocoding.utc_offset_label("America/New_York", "2024-07-01") == "UTC-04:00"
+    assert geocoding.utc_offset_label("America/New_York", "2024-01-15") == "UTC-05:00"
+
+    # Offline fallback always resolves known cities
+    off = client.get("/api/geocode?q=varanasi&online=false")
+    assert off.status_code == 200
+    assert any("Varanasi" in x["name"] for x in off.json()["locations"])
+
+    # Mocked OpenStreetMap Nominatim lookup for a small town/village + caching check
+    calls = {"n": 0}
+    def fake_fetch(q, limit=8):
+        calls["n"] += 1
+        return ([{
+            "name": "Haldwani",
+            "display_name": "Haldwani, Nainital, Uttarakhand, India",
+            "lat": "29.2183",
+            "lon": "79.5130",
+            "type": "town",
+            "address": {"town": "Haldwani", "state_district": "Nainital", "state": "Uttarakhand", "country": "India"},
+        }], None)
+
+    monkeypatch.setattr(geocoding, "_fetch_nominatim", fake_fetch)
+    r1 = client.get("/api/geocode?q=haldwani&online=true&date_iso=2004-01-14")
+    r2 = client.get("/api/geocode?q=haldwani&online=true&date_iso=2004-01-14")
+    assert r1.status_code == 200 and r2.status_code == 200
+    assert any(x["name"] == "Haldwani" and x["tz"] == "Asia/Kolkata" and x["utc_offset"] == "UTC+05:30" for x in r1.json()["locations"])
+    assert calls["n"] == 1, "Second identical geocode query should hit cache"
+
+
+def test_openrouter_models_key_masking_and_mocked_responses(monkeypatch):
+    import asyncio
+    from jyotish import openrouter
+    from jyotish.security import mask_api_key
+
+    assert mask_api_key("sk-or-v1-1234567890abcdef") == "sk-or-…cdef"
+    assert "1234567890" not in mask_api_key("sk-or-v1-1234567890abcdef")
+    assert mask_api_key("") == ""
+
+    models_r = client.get("/api/ai/models?provider=openrouter")
+    assert models_r.status_code == 200
+    assert len(models_r.json()["models"]) >= 5
+
+    # Offline fallback produces 7 structured sections
+    birth_json = {
+        "name": "AI Test", "year": 1990, "month": 5, "day": 15,
+        "hour": 10, "minute": 30, "lat": 28.6139, "lon": 77.2090, "tz_name": "Asia/Kolkata",
+    }
+    off_r = client.post("/api/ai/interpret", json={"birth": birth_json, "question": "Career path?", "provider": "openrouter"})
+    assert off_r.status_code == 200
+    off_d = off_r.json()
+    assert off_d["mode"] == "offline_grounded_fallback"
+    assert "### 1. Simple Explanation" in off_d["answer"]
+    assert "### 7. Practical Takeaway" in off_d["answer"]
+
+    # Mocked OpenRouter connectivity: 401 invalid key, 404 model missing, malformed JSON
+    class _FakeResp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+        def json(self):
+            return self._payload
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                import httpx
+                req = httpx.Request("POST", "https://openrouter.ai/api/v1/chat/completions")
+                raise httpx.HTTPStatusError("err", request=req, response=httpx.Response(self.status_code, request=req))
+
+    class _FakeClient:
+        resp = None
+        def __init__(self, *a, **kw): pass
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): return False
+        async def post(self, *a, **kw): return self.__class__.resp
+
+    monkeypatch.setattr(openrouter.httpx, "AsyncClient", _FakeClient)
+    _FakeClient.resp = _FakeResp(401, {})
+    r401 = asyncio.run(openrouter.test_provider_connection("openrouter", "sk-or-secret-9999"))
+    assert r401["ok"] is False and "Authentication failed" in r401["error"]
+    assert "sk-or-secret-9999" not in str(r401)
+
+    _FakeClient.resp = _FakeResp(404, {})
+    r404 = asyncio.run(openrouter.test_provider_connection("openrouter", "sk-or-secret-9999", model="bad/model"))
+    assert r404["ok"] is False and "not found" in r404["error"].lower()
+
+    _FakeClient.resp = _FakeResp(200, {"choices": []})
+    with pytest.raises(ValueError, match="Malformed OpenRouter"):
+        asyncio.run(openrouter.run_grounded_ai(_sample_delhi_chart(), "Career?", provider="openrouter", api_key="sk-or-test-1234"))
+
+
+def test_pdf_csv_json_exports_all_modules_and_hindi():
+    from jyotish.pdf_report import MODULE_TITLES
+
+    birth = {
+        "name": "Demo Report", "year": 1990, "month": 5, "day": 15,
+        "hour": 10, "minute": 30, "lat": 28.6139, "lon": 77.2090, "tz_name": "Asia/Kolkata",
+    }
+    partner_b = {**birth, "name": "Partner B", "year": 1992, "month": 11, "day": 20, "hour": 14, "minute": 15}
+    mods = client.get("/api/export/modules").json()["modules"]
+    assert len(mods) == len(MODULE_TITLES)
+
+    # Complete English PDF with partner B + AI history
+    r_en = client.post("/api/export/pdf", json={
+        "birth": birth, "module": "complete", "lang": "en", "depth": "balanced",
+        "chart_style": "north", "partner_b": partner_b, "date_iso": "2027-01-02",
+        "ai_history": [{"role": "user", "content": "Career?"}, {"role": "assistant", "content": "Saturn is strong.", "model": "test"}],
+    })
+    assert r_en.status_code == 200
+    assert r_en.headers["content-type"] == "application/pdf"
+    assert r_en.content.startswith(b"%PDF-") and len(r_en.content) > 25000
+
+    # Complete Hindi Devanagari PDF
+    r_hi = client.post("/api/export/pdf", json={"birth": birth, "module": "complete", "lang": "hi", "chart_style": "east"})
+    assert r_hi.status_code == 200 and r_hi.content.startswith(b"%PDF-") and len(r_hi.content) > 25000
+
+    # Sample individual module exports including South Indian style & unknown time
+    for mod in ("birth_chart", "strength", "dashas", "yogas", "playbook", "glossary", "traditions", "kp", "jaimini"):
+        rm = client.post("/api/export/pdf", json={"birth": birth, "module": mod, "chart_style": "south"})
+        assert rm.status_code == 200 and rm.content.startswith(b"%PDF-"), f"PDF failed for {mod}"
+
+    r_unk = client.post("/api/export/pdf", json={"birth": {**birth, "birth_time_known": False}, "module": "complete"})
+    assert r_unk.status_code == 200 and r_unk.content.startswith(b"%PDF-")
+
+    # CSV & JSON exports
+    for ds in ("planets", "shadbala", "ashtakavarga", "dashas", "yogas"):
+        rc = client.post("/api/export/csv", json={"birth": birth, "dataset": ds})
+        assert rc.status_code == 200 and "text/csv" in rc.headers["content-type"] and len(rc.content) > 100
+    rj = client.post("/api/export/json", json={"birth": birth})
+    assert rj.status_code == 200 and rj.json()["schema"] == "jyotishveda.export.v2"
+
+
+def test_security_headers_and_rate_limiter():
+    from jyotish.security import rate_limiter
+
+    r = client.get("/api/health")
+    assert r.headers.get("X-Content-Type-Options") == "nosniff"
+    assert r.headers.get("X-Frame-Options") == "DENY"
+    assert r.headers.get("Referrer-Policy") == "strict-origin-when-cross-origin"
+
+    rate_limiter.reset()
+    try:
+        for _ in range(15):
+            ok = client.post("/api/ai/test", json={"provider": "openrouter", "api_key": ""})
+            assert ok.status_code == 200
+        blocked = client.post("/api/ai/test", json={"provider": "openrouter", "api_key": ""})
+        assert blocked.status_code == 429
+        assert "Retry-After" in blocked.headers
+    finally:
+        rate_limiter.reset()

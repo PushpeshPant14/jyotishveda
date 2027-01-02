@@ -9,8 +9,11 @@ Strictly enforces honesty guards:
 
 from __future__ import annotations
 
+from collections import OrderedDict
+from copy import deepcopy
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+import threading
+from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from .cities import get_city_elevation
@@ -54,6 +57,11 @@ from .vargas import compute_all_vargas
 from .yogas import compute_yogas
 
 
+_CHART_CACHE: "OrderedDict[Tuple[Any, ...], Dict[str, Any]]" = OrderedDict()
+_CHART_CACHE_LOCK = threading.Lock()
+_CHART_CACHE_MAX = 128
+
+
 def compute_full_chart(
     *,
     name: str = "Chart",
@@ -78,7 +86,25 @@ def compute_full_chart(
     ref_date_iso: Optional[str] = None,
     elevation_m: Optional[float] = None,
 ) -> Dict[str, Any]:
-    """Compute the complete multi-tradition Ancient Vedic Astrology profile."""
+    """Compute the complete multi-tradition Ancient Vedic Astrology profile (LRU-cached)."""
+    cache_key = (
+        year, month, day, hour if birth_time_known else -1, minute if birth_time_known else -1,
+        second if birth_time_known else -1, round(lat, 5), round(lon, 5), tz_name or "",
+        bool(birth_time_known), ayanamsa, node_mode, house_system, hora_mode,
+        float(dasha_year_days), bool(include_node_aspects), int(dst_fold),
+        ref_date_iso or datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        round(elevation_m, 1) if elevation_m is not None else None,
+    )
+    with _CHART_CACHE_LOCK:
+        hit = _CHART_CACHE.get(cache_key)
+        if hit is not None:
+            _CHART_CACHE.move_to_end(cache_key)
+            cloned = deepcopy(hit)
+            cloned["meta"]["name"] = name
+            if location_label:
+                cloned["meta"]["location"] = location_label
+            return cloned
+
     warnings: List[str] = []
     tz = tz_name or resolve_timezone(lat, lon, "UTC")
 
@@ -244,4 +270,8 @@ def compute_full_chart(
     chart["insights"] = build_insights(chart)
     chart["playbook"] = build_playbook(chart)
     chart["audit"]["checks"] = build_audit_checks(chart)
+    with _CHART_CACHE_LOCK:
+        _CHART_CACHE[cache_key] = deepcopy(chart)
+        while len(_CHART_CACHE) > _CHART_CACHE_MAX:
+            _CHART_CACHE.popitem(last=False)
     return chart

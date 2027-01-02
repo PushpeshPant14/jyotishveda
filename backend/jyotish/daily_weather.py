@@ -138,9 +138,9 @@ def compute_daily_weather(
     tara_scores = [58, 86, 36, 82, 34, 92, 28, 84, 94]
     tara_score = tara_scores[tara_idx]
 
-    # 3. Moon Ashtakavarga BAV bindus in transit sign (0..8 -> normalized)
+    # 3. Moon Ashtakavarga BAV bindus in transit sign (0..8 -> exact percentage out of 8!)
     moon_bav = chart["ashtakavarga"]["bav"]["Moon"]["bindus"][t_moon["sign_id"]] if chart.get("ashtakavarga") else 4
-    bav_score = max(20, min(98, round((moon_bav / 7.0) * 90)))
+    bav_score = max(0, min(100, round((moon_bav / 8.0) * 100)))
 
     # 4. Active Pratyantardasha lord Shadbala bonus
     pd_lord = None
@@ -222,10 +222,11 @@ def compute_daily_weather(
             else "Reflective, lower-bandwidth day — protect rest, simplify, and avoid impulsive bets."
         ),
         "basis": f"Moon in {t_moon['sign']} ({t_moon['nakshatra']}) · Chandrabala H{ch_h} · {tara_name} Tara · Moon BAV {moon_bav}/8" + (f" · PD {pd_lord}" if pd_lord else ""),
+        "formula_note": "Weighted score: 30% Chandrabala + 30% Tarabala + 20% Moon BAV (out of 8) + 20% Active PD Shadbala.",
         "factors": [
             {"label": f"Chandrabala (H{ch_h} from Moon)", "score": ch_score, "detail": f"Transit Moon in {t_moon['sign']}"},
             {"label": f"Tarabala ({tara_name})", "score": tara_score, "detail": tara_desc},
-            {"label": f"Moon Transit BAV ({moon_bav} bindus)", "score": bav_score, "detail": f"Ashtakavarga support in {t_moon['sign']}"},
+            {"label": f"Moon Transit BAV ({moon_bav}/8 bindus)", "score": bav_score, "detail": f"Ashtakavarga support in {t_moon['sign']} (avg ~4/8; 20% weight)"},
             {"label": f"Active PD ({pd_lord or '—'})", "score": pd_score, "detail": "Pratyantardasha baseline stamina"},
         ],
         "panchanga_mini": {

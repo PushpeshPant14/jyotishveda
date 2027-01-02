@@ -350,7 +350,14 @@ def compute_yogas(
     if same_sign("Mars", "Rahu"):
         add_dosha("Angarak Yoga", "Moderate", ["Mars", "Rahu"], f"Mars and Rahu conjoin in {planets['Mars']['sign']} (H{h_from_lagna('Mars')})", [], "Traditional Jyotish (intense drive; channel constructively)")
     if same_sign("Saturn", "Rahu"):
-        add_dosha("Shrapit Yoga", "Moderate", ["Saturn", "Rahu"], f"Saturn and Rahu conjoin in {planets['Saturn']['sign']} (H{h_from_lagna('Saturn')})", [], "Traditional compilation (rewards patience & discipline)")
+        add_dosha(
+            "Shrapit Yoga",
+            "Moderate",
+            ["Saturn", "Rahu"],
+            f"Saturn and Rahu conjoin in {planets['Saturn']['sign']} (H{h_from_lagna('Saturn')})",
+            [],
+            "Later traditional compilation (not explicitly named in BPHS — read constructively as patience, structure & clear boundaries)",
+        )
 
     return {
         "yogas": yogas,

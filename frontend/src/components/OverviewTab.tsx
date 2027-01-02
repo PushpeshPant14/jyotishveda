@@ -29,6 +29,7 @@ interface Props {
   onJumpToDashas: () => void;
   onJumpToPlaybook: () => void;
   onJumpToToday: () => void;
+  onExportPdf?: (moduleId: string) => void;
 }
 
 function progressPct(startIso: string, curIso: string, endIso: string): number {
@@ -81,6 +82,7 @@ export const OverviewTab: React.FC<Props> = ({
   onJumpToDashas,
   onJumpToPlaybook,
   onJumpToToday,
+  onExportPdf,
 }) => {
   const [selectedSign, setSelectedSign] = useState<number | null>(null);
   const [showSens, setShowSens] = useState(false);
@@ -200,7 +202,7 @@ export const OverviewTab: React.FC<Props> = ({
                 <>
                   <span className="meta-sep">·</span>
                   <span className="meta-item num">
-                    <ExplainTerm term="SAV Bindus" label={`SAV ${ashtakavarga.sav_total}/337`} context="Exact BPHS mathematical invariant verified." />
+                    <ExplainTerm term="SAV Bindus" label={`SAV ${ashtakavarga.sav_total} (fixed sum)`} context="337 is a mathematical sum invariant across all 12 signs (average ~28/house), not a grade out of 337." />
                   </span>
                 </>
               )}
@@ -209,7 +211,7 @@ export const OverviewTab: React.FC<Props> = ({
 
           <div className="toolbar-group no-print" style={{ alignItems: "center" }}>
             {todayStrip && (
-              <button type="button" className="hero-today-inline" onClick={onJumpToToday}>
+              <button type="button" className="hero-today-inline" onClick={onJumpToToday} title="Open Today's Weather & Muhurta Windows">
                 <Sun size={15} style={{ color: "var(--accent-sky)" }} aria-hidden="true" />
                 <span className="num">
                   Today <strong style={{ color: "var(--primary)" }}>{todayStrip.daily_score}/100</strong>
@@ -218,7 +220,7 @@ export const OverviewTab: React.FC<Props> = ({
                   <>
                     <span className="meta-sep">·</span>
                     <span className="num" style={{ color: "var(--accent-sky)", whiteSpace: "nowrap" }}>
-                      Peak {peakWindow.start}–{peakWindow.end}
+                      {peakWindow.label || "Peak Window"} {peakWindow.start}–{peakWindow.end}
                     </span>
                   </>
                 )}
@@ -227,6 +229,11 @@ export const OverviewTab: React.FC<Props> = ({
             {known && (
               <button type="button" className="btn btn-sm" onClick={() => setShowSens((v) => !v)}>
                 ±15m check
+              </button>
+            )}
+            {onExportPdf && (
+              <button type="button" className="btn btn-sm" onClick={() => onExportPdf("overview")}>
+                Export PDF
               </button>
             )}
           </div>
@@ -270,14 +277,20 @@ export const OverviewTab: React.FC<Props> = ({
           {strengthItem && (
             <article className="card insight-card insight-accent-sage">
               <div style={{ fontSize: "0.8125rem", fontWeight: 650, color: "var(--emerald)" }}>
-                Biggest Strength
+                Biggest Strength · What Supports You
               </div>
               <h2 className="card-title" style={{ fontSize: "1.22rem" }}>{strengthItem.title}</h2>
               <p className="insight-prose">
                 {readingDepth === "scholar" ? strengthItem.scholar : strengthItem.plain}
               </p>
-              {readingDepth !== "scholar" && (
-                <div className="insight-basis">{strengthItem.scholar}</div>
+              {readingDepth === "balanced" && (
+                <div className="insight-basis"><strong>Calculation basis:</strong> {strengthItem.scholar}</div>
+              )}
+              {readingDepth === "plain" && (
+                <details style={{ marginTop: 6, fontSize: "0.8125rem", color: "var(--text-faint)" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 600 }}>Why am I seeing this?</summary>
+                  <div style={{ marginTop: 4 }}>{strengthItem.scholar}</div>
+                </details>
               )}
             </article>
           )}
@@ -285,14 +298,20 @@ export const OverviewTab: React.FC<Props> = ({
           {watchItem && (
             <article className="card insight-card insight-accent-amber">
               <div style={{ fontSize: "0.8125rem", fontWeight: 650, color: "var(--amber)" }}>
-                Watch-Out & Balance
+                Watch-Out & Balance · Where Patience Helps
               </div>
               <h2 className="card-title" style={{ fontSize: "1.22rem" }}>{watchItem.title}</h2>
               <p className="insight-prose">
                 {readingDepth === "scholar" ? watchItem.scholar : watchItem.plain}
               </p>
-              {readingDepth !== "scholar" && (
-                <div className="insight-basis">{watchItem.scholar}</div>
+              {readingDepth === "balanced" && (
+                <div className="insight-basis"><strong>Calculation basis:</strong> {watchItem.scholar}</div>
+              )}
+              {readingDepth === "plain" && (
+                <details style={{ marginTop: 6, fontSize: "0.8125rem", color: "var(--text-faint)" }}>
+                  <summary style={{ cursor: "pointer", fontWeight: 600 }}>Why am I seeing this?</summary>
+                  <div style={{ marginTop: 4 }}>{watchItem.scholar}</div>
+                </details>
               )}
             </article>
           )}
